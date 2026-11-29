@@ -1,0 +1,3174 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="manifest.json" />
+<title>HarCript v2.6 — Pure Momentum Naik/Turun &amp; MASTER CALL MUAK ULTIMATE</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --primary: #1e3a8a;
+    --primary-bright: #2563eb;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+    --green: #059669;
+    --green-bright: #16a34a;
+    --green-bg: #ecfdf5;
+    --green-border: #6ee7b7;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --red-border: #fca5a5;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --amber-border: #fcd34d;
+    --purple: #7c3aed;
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+    --radius: 14px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    overflow-x: hidden;
+    padding-bottom: 40px;
+  }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* TOP NAVBAR */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+
+  .topbar-inner {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 16px;
+    font-weight: 900;
+    color: var(--text);
+  }
+
+  .ver-badge {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid var(--primary-border);
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .mode-tabs {
+    display: inline-flex;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    padding: 4px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+
+  .mode-tab {
+    border: none;
+    background: transparent;
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .mode-tab.active {
+    background: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(30, 58, 138, 0.25);
+  }
+
+  .header-status-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .live-ticker-pill {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 5px 10px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ticker-top {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+
+  .ticker-sym {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text-muted);
+  }
+
+  .ticker-val {
+    font-size: 15px;
+    font-weight: 900;
+    color: var(--text);
+  }
+
+  .ticker-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .node-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    color: var(--green);
+  }
+
+  .node-pill.warn {
+    background: var(--amber-bg);
+    border-color: var(--amber-border);
+    color: #b45309;
+  }
+
+  .node-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  /* BUTTONS & INPUTS */
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: transform 0.1s ease;
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+
+  .btn-gaskan {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    border-color: #1e3a8a;
+    color: #ffffff;
+    font-weight: 800;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+  }
+
+  .btn-amber {
+    background: var(--amber-bg);
+    border-color: var(--amber-border);
+    color: #92400e;
+  }
+
+  .btn-sync {
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--primary);
+  }
+
+  .btn-dark {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+  }
+
+  .gaskan-chip {
+    background: #facc15;
+    color: #0f172a;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  .spinning .sync-spin {
+    display: inline-block;
+    animation: spin360 0.7s linear infinite;
+  }
+
+  @keyframes spin360 {
+    100% { transform: rotate(360deg); }
+  }
+
+  /* MAIN LAYOUT */
+  .main-wrap {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 12px 14px;
+  }
+
+  .panel-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .flex-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .chip-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-alt);
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .chip-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+  }
+
+  .lev-pill {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: var(--amber-bg);
+    color: #92400e;
+  }
+
+  .chip-btn.active .lev-pill {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .del-coin {
+    margin-left: 2px;
+    font-weight: 900;
+    opacity: 0.75;
+    padding: 0 3px;
+  }
+
+  .del-coin:hover {
+    opacity: 1;
+    color: #ef4444;
+  }
+
+  .input-box {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-alt);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .ideal-badge {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* SESSION BANNER (NAIK/TURUN) */
+  .session-strip {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    color: #ffffff;
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .session-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #fde047;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .session-opens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12px;
+  }
+
+  .timer-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 11px;
+    padding: 7px 14px;
+    text-align: right;
+  }
+
+  .timer-lbl {
+    font-size: 9px;
+    font-weight: 800;
+    color: #93c5fd;
+    text-transform: uppercase;
+  }
+
+  .timer-val {
+    font-size: 20px;
+    font-weight: 900;
+    color: #fde047;
+  }
+
+  /* SIGNAL RESULT CARD */
+  .signal-card {
+    background: var(--surface);
+    border: 2px solid var(--primary);
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .signal-card.border-green { border-color: #10b981; }
+  .signal-card.border-amber { border-color: #f59e0b; }
+  .signal-card.border-red { border-color: #ef4444; }
+
+  .sig-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .sig-title {
+    font-size: 15px;
+    font-weight: 900;
+    color: var(--primary);
+  }
+
+  .conf-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 900;
+  }
+
+  .conf-badge.green {
+    background: var(--green-bg);
+    color: var(--green);
+    border: 1.5px solid #10b981;
+  }
+
+  .conf-badge.amber {
+    background: var(--amber-bg);
+    color: #b45309;
+    border: 1.5px solid #f59e0b;
+  }
+
+  .conf-badge.red {
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1.5px solid #ef4444;
+  }
+
+  /* NAIK/TURUN RESULT CARDS */
+  .ud-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+  }
+
+  .ud-item {
+    border-radius: 13px;
+    padding: 12px;
+    border: 2px solid var(--border);
+    background: var(--surface-alt);
+  }
+
+  .ud-item.green {
+    background: var(--green-bg);
+    border-color: #10b981;
+  }
+
+  .ud-item.amber {
+    background: var(--amber-bg);
+    border-color: #f59e0b;
+  }
+
+  .ud-item.red {
+    background: var(--red-bg);
+    border-color: #ef4444;
+  }
+
+  /* MUAK ULTIMATE STRUCTURED REPORT */
+  .muak-report-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .muak-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+  }
+
+  .muak-sec {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 13px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .muak-sec.long {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+  }
+
+  .muak-sec.short {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+  }
+
+  .muak-sec-title {
+    font-size: 11.5px;
+    font-weight: 900;
+    color: var(--primary);
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed var(--border-strong);
+  }
+
+  .muak-sec ul {
+    padding-left: 17px;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .muak-check-list {
+    list-style: none;
+    padding-left: 0 !important;
+  }
+
+  .muak-panel {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .final-bar {
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .lvl-tag {
+    background: rgba(255, 255, 255, 0.12);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  /* SYMMETRICAL 2x2 & 3-COL CHARTS GRID */
+  .charts-matrix {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .charts-matrix.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 960px) {
+    .charts-matrix, .charts-matrix.cols-3 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .chart-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .chart-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .tf-pill {
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+
+  .ind-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .canvas-holder {
+    width: 100%;
+    height: 245px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #ffffff;
+  }
+
+  canvas.kline-cv {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* 4-BOX MULTI-FACTOR FOOTER (ZERO TRUNCATION) */
+  .analysis-footer {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .analysis-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed var(--border-strong);
+  }
+
+  .regime-badge {
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .regime-badge.bull {
+    background: var(--green-bg);
+    color: var(--green);
+    border: 1px solid var(--green-border);
+  }
+
+  .regime-badge.bear {
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1px solid var(--red-border);
+  }
+
+  .regime-badge.neutral {
+    background: var(--amber-bg);
+    color: #b45309;
+    border: 1px solid var(--amber-border);
+  }
+
+  .score-tag {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid var(--primary-border);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  .factors-2x2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  @media (max-width: 560px) {
+    .factors-2x2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .f-card {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .f-title {
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .f-body {
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  /* MODALS & TOAST */
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.58);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    z-index: 60;
+  }
+
+  .modal-mask.open {
+    display: flex;
+  }
+
+  .modal-box {
+    background: var(--surface);
+    border-radius: 16px;
+    max-width: 720px;
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 16px;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.25);
+  }
+
+  .modal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .toast-msg {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: #0f172a;
+    color: #ffffff;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    z-index: 80;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .toast-msg.show {
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo-box">H2.6</div>
+        <div>
+          <div class="brand-title">HarCript <span class="ver-badge">v2.6</span></div>
+          <div class="brand-sub">Pure Momentum Naik/Turun &amp; MASTER CALL MUAK ULTIMATE</div>
+        </div>
+      </div>
+
+      <div class="mode-tabs">
+        <button id="tabUpDown" class="mode-tab active" onclick="switchMode('updown')">🎯 Mode Naik / Turun</button>
+        <button id="tabFutures" class="mode-tab" onclick="switchMode('futures')">📈 Mode Futures (MUAK ULTIMATE)</button>
+      </div>
+
+      <div class="header-status-group">
+        <button class="btn" onclick="openTradeLogModal()">📒 Quick Log <span id="logCounter" class="ver-badge">0</span></button>
+
+        <div class="live-ticker-pill">
+          <div class="ticker-top">
+            <span id="hdrPair" class="ticker-sym mono">BTCUSDT</span>
+            <span id="hdrPrice" class="ticker-val mono">--.--</span>
+          </div>
+          <div class="ticker-sub mono">
+            <span id="hdrChange" style="color:var(--green);font-weight:800;">+0.00%</span>
+            <span>|</span>
+            <span id="hdrRange">H:-- L:--</span>
+            <span>|</span>
+            <span id="hdrClock">--:--:-- WIB</span>
+          </div>
+        </div>
+
+        <div id="nodeBadge" class="node-pill">
+          <span class="node-dot"></span>
+          <span id="nodeText">Connecting...</span>
+        </div>
+
+        <button id="btnSync" class="btn btn-sync" onclick="forceSyncNow()" title="Sinkronkan ulang harga &amp; chart">
+          <span class="sync-spin">🔄</span> Sync Harga
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- SUBBAR: UP/DOWN CONTROLS OR FUTURES WATCHLIST -->
+    <section class="panel-bar">
+      <!-- UP/DOWN SUBBAR -->
+      <div id="udControlsBar" class="flex-row" style="width:100%;justify-content:space-between;">
+        <div class="flex-row" id="udDurGroup">
+          <button class="chip-btn active" data-dur="5m" onclick="selectUdDur('5m')">⏱ 5 Menit <span id="durAcuan_5m" class="lev-pill mono" style="margin-left:4px;">Acuan: --</span></button>
+          <button class="chip-btn" data-dur="15m" onclick="selectUdDur('15m')">⏱ 15 Menit <span id="durAcuan_15m" class="lev-pill mono" style="margin-left:4px;">Acuan: --</span></button>
+          <button class="chip-btn" data-dur="1h" onclick="selectUdDur('1h')">⏱ 1 Jam <span id="durAcuan_1h" class="lev-pill mono" style="margin-left:4px;">Acuan: --</span></button>
+          <button class="chip-btn" data-dur="1d" onclick="selectUdDur('1d')">⏱ 1 Hari (23:00 WIB) <span id="durAcuan_1d" class="lev-pill mono" style="margin-left:4px;">Acuan: --</span></button>
+        </div>
+
+        <div class="flex-row">
+          <span style="font-size:11px;font-weight:700;color:var(--text-muted);">Tampilan:</span>
+          <button id="btnUdPerTime" class="chip-btn active" onclick="selectUdView('per_time')">⚡ Per Waktu (BTC • ETH • BNB)</button>
+          <button id="btnUdPerCoin" class="chip-btn" onclick="selectUdView('per_coin')">🪙 Per Koin (4 Durasi)</button>
+        </div>
+      </div>
+
+      <!-- COIN WATCHLIST (SHOWN IN FUTURES OR UP/DOWN PER-COIN) -->
+      <div id="coinSelectorBar" class="flex-row hidden" style="width:100%;justify-content:space-between;">
+        <div id="coinChipsList" class="flex-row"></div>
+        <div id="addCoinGroup" class="flex-row">
+          <input id="customCoinInput" class="input-box mono" style="width:125px;" placeholder="DOGE / SUI..." maxlength="12" />
+          <button class="btn" onclick="addCoinToWatchlist()">+ Tambah Koin</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTION BAR -->
+    <section class="panel-bar">
+      <div class="flex-row">
+        <button id="btnGaskanMain" class="btn btn-gaskan hidden" onclick="handleGaskanClick()">
+          ⚡ GASKAN PnL <span id="gaskanBadge" class="gaskan-chip">MUAK ULTIMATE</span>
+        </button>
+
+        <button id="btnRecalcStat" class="btn btn-gaskan" onclick="forceRefreshUdStats()">
+          📊 Audit 100 Sesi <span class="gaskan-chip">AUTO-LOCK</span>
+        </button>
+
+        <button id="btnCekkan" class="btn btn-amber hidden" onclick="openCekkanModal()">📊 Cekkan PnL</button>
+
+        <div id="idealWindowPill" class="ideal-badge">
+          <span>🎯</span>
+          <span id="idealWindowTxt">Standar Minimal: ≥ 60% (60–67% Cukup • ≥ 68% Kuat • &lt;60% Skip)</span>
+        </div>
+      </div>
+
+      <div class="flex-row">
+        <span id="levInfoBadge" class="ver-badge mono hidden" style="font-size:11px;">Max Leverage BTCUSDT: 125x</span>
+        <button class="btn" onclick="clearOverlayLines()">🧹 Reset Garis</button>
+        <button class="btn btn-dark" onclick="copyLiveSnapshot()">📋 Salin Data Live</button>
+      </div>
+    </section>
+
+    <!-- UP/DOWN LIVE SESSION BANNER -->
+    <section id="udSessionStrip" class="session-strip">
+      <div>
+        <div class="session-title">
+          <span id="udStripHeading">3 KOIN SERENTAK (BTC • ETH • BNB) • SESI 5 MENIT (PURE MOMENTUM FOLLOWER)</span>
+          <span id="udSafetyZone" class="ver-badge">🟢 ZONA IDEAL</span>
+        </div>
+        <div id="udOpensRow" class="session-opens mono">
+          <span>Open BTC: <strong>--</strong></span>
+          <span>Open ETH: <strong>--</strong></span>
+          <span>Open BNB: <strong>--</strong></span>
+        </div>
+      </div>
+      <div class="timer-card">
+        <div class="timer-lbl">SISA WAKTU SESI (WIB)</div>
+        <div id="udCountdown" class="timer-val mono">00:00</div>
+      </div>
+    </section>
+
+    <!-- AUTO-LOCK NAIK/TURUN 100-SESI BOARD (TANPA KLIK GASKAN PnL) -->
+    <section id="udAutoLockBoard" class="signal-card"></section>
+
+    <!-- SIGNAL OUTPUT PANEL -->
+    <section id="signalOutputPanel" class="signal-card hidden"></section>
+
+    <!-- SYMMETRIC CHARTS GRID -->
+    <section id="chartsMatrix" class="charts-matrix cols-3"></section>
+  </main>
+
+  <!-- MODAL: CEKKAN PnL -->
+  <div id="cekkanModal" class="modal-mask">
+    <div class="modal-box">
+      <div class="modal-top">
+        <strong style="font-size:15px;">📊 Cekkan PnL &amp; Evaluasi Posisi Aktif (MUAK Check)</strong>
+        <button class="btn" onclick="closeModal('cekkanModal')">✕ Tutup</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Arah Posisi</label>
+          <select id="cSide" class="input-box" style="width:100%;margin-top:4px;" onchange="computePnL()">
+            <option value="LONG">LONG 🟢</option>
+            <option value="SHORT">SHORT 🔴</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Margin (USDT)</label>
+          <input id="cMargin" type="number" class="input-box mono" style="width:100%;margin-top:4px;" value="25" oninput="computePnL()" />
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Leverage (x)</label>
+          <input id="cLev" type="number" class="input-box mono" style="width:100%;margin-top:4px;" value="125" oninput="computePnL()" />
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Harga Entry</label>
+          <input id="cEntry" type="number" step="any" class="input-box mono" style="width:100%;margin-top:4px;" oninput="computePnL()" />
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Target TP</label>
+          <input id="cTp" type="number" step="any" class="input-box mono" style="width:100%;margin-top:4px;" oninput="computePnL()" />
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Stop Loss (SL)</label>
+          <input id="cSl" type="number" step="any" class="input-box mono" style="width:100%;margin-top:4px;" oninput="computePnL()" />
+        </div>
+      </div>
+      <div id="cResultBox" class="muak-panel mono" style="font-size:12px;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: QUICK TRADE LOG -->
+  <div id="tradeLogModal" class="modal-mask">
+    <div class="modal-box">
+      <div class="modal-top">
+        <strong style="font-size:15px;">📒 Quick Trade Log (Tersimpan Lokal)</strong>
+        <button class="btn" onclick="closeModal('tradeLogModal')">✕ Tutup</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px;margin-bottom:10px;">
+        <input id="lSym" class="input-box mono" style="width:100%;" placeholder="Pair (BNBUSDT)" />
+        <select id="lDir" class="input-box" style="width:100%;">
+          <option value="NAIK">NAIK ▲</option>
+          <option value="TURUN">TURUN ▼</option>
+          <option value="LONG">LONG 🟢</option>
+          <option value="SHORT">SHORT 🔴</option>
+        </select>
+        <input id="lEntry" type="text" class="input-box mono" style="width:100%;" placeholder="Entry / Durasi" />
+        <select id="lRes" class="input-box" style="width:100%;">
+          <option value="WIN">WIN ✅</option>
+          <option value="LOSS">LOSS ❌</option>
+        </select>
+        <input id="lPnl" type="number" step="any" class="input-box mono" style="width:100%;" placeholder="PnL (+18 / -10)" />
+      </div>
+      <div style="margin-bottom:12px;">
+        <button class="btn btn-gaskan" onclick="saveNewLog()">+ Simpan Catatan</button>
+      </div>
+      <div id="logSummaryBox" class="muak-panel mono" style="margin-bottom:10px;font-size:12px;"></div>
+      <div id="logItemsList" style="display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+    </div>
+  </div>
+
+  <div id="toastBox" class="toast-msg"></div>
+
+<script>
+(function() {
+  "use strict";
+
+  // =========================================================================
+  // 1. ANTI-BLOCKING CELLULAR AUTO-FAILOVER ROUTER (2.2s TIMEOUT PER NODE)
+  // =========================================================================
+  var API_NODES = [
+    { name: "Binance Futures", rest: "https://fapi.binance.com/fapi/v1" },
+    { name: "Vision Live", rest: "https://data-api.binance.vision/api/v3" },
+    { name: "API1 Mirror", rest: "https://api1.binance.com/api/v3" },
+    { name: "API2 Mirror", rest: "https://api2.binance.com/api/v3" },
+    { name: "API3 Mirror", rest: "https://api3.binance.com/api/v3" }
+  ];
+
+  var MAX_LEV = {
+    BTCUSDT: 125,
+    ETHUSDT: 100,
+    BNBUSDT: 75,
+    SOLUSDT: 75,
+    XRPUSDT: 75,
+    INITUSDT: 50
+  };
+
+  var CORE_3 = ["BTCUSDT", "ETHUSDT", "BNBUSDT"];
+  var DEFAULT_COINS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "INITUSDT"];
+
+  var app = {
+    mode: "updown",
+    udDur: "5m",
+    udView: "per_time",
+    futCoin: "BTCUSDT",
+    udCoin: "BTCUSDT",
+    watchlist: readStore("hc24_watchlist", DEFAULT_COINS),
+    logs: readStore("hc24_logs", []),
+    nodeIdx: 0,
+    lastLatencyMs: 0,
+    prices: {},
+    klines: {},
+    overlayLines: [],
+    muakExpiryMs: 0,
+    lastMuak: null
+  };
+
+  function readStore(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeStore(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {}
+  }
+
+  function toast(msg) {
+    var el = document.getElementById("toastBox");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(el._timer);
+    el._timer = setTimeout(function() {
+      el.classList.remove("show");
+    }, 2600);
+  }
+
+  function getLev(sym) {
+    return MAX_LEV[sym] || 50;
+  }
+
+  function fmtP(val) {
+    if (val === null || val === undefined || isNaN(val) || Number(val) === 0) return "--.--";
+    var n = Number(val);
+    if (n >= 1000) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (n >= 10) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    if (n >= 0.1) return n.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    return n.toLocaleString("en-US", { minimumFractionDigits: 5, maximumFractionDigits: 6 });
+  }
+
+  function fmtPtsDiff(val) {
+    var abs = Math.abs(val);
+    if (abs >= 100) return abs.toFixed(1);
+    if (abs >= 1) return abs.toFixed(2);
+    if (abs >= 0.01) return abs.toFixed(4);
+    return abs.toFixed(5);
+  }
+
+  function fmtK(num) {
+    var abs = Math.abs(num);
+    if (abs >= 1e6) return (num / 1e6).toFixed(2) + "M";
+    if (abs >= 1e3) return (num / 1e3).toFixed(1) + "K";
+    return num.toFixed(0);
+  }
+
+  async function apiGet(path) {
+    var count = API_NODES.length;
+    for (var i = 0; i < count; i++) {
+      var idx = (app.nodeIdx + i) % count;
+      var node = API_NODES[idx];
+      var t0 = performance.now();
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var to = ctrl ? setTimeout(function() { ctrl.abort(); }, 2200) : null;
+      try {
+        var opts = { cache: "no-store" };
+        if (ctrl) opts.signal = ctrl.signal;
+        var res = await fetch(node.rest + path, opts);
+        if (to) clearTimeout(to);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var json = await res.json();
+        app.nodeIdx = idx;
+        app.lastLatencyMs = Math.max(12, Math.round(performance.now() - t0));
+        refreshNodeBadge(true);
+        return json;
+      } catch (e) {
+        if (to) clearTimeout(to);
+      }
+    }
+    refreshNodeBadge(false);
+    throw new Error("Node timeout");
+  }
+
+  function refreshNodeBadge(ok) {
+    var badge = document.getElementById("nodeBadge");
+    var txt = document.getElementById("nodeText");
+    if (!badge || !txt) return;
+    var node = API_NODES[app.nodeIdx] || API_NODES[0];
+    if (ok) {
+      badge.classList.remove("warn");
+      txt.textContent = node.name + " • " + app.lastLatencyMs + "ms";
+    } else {
+      badge.classList.add("warn");
+      txt.textContent = "Reconnecting...";
+    }
+  }
+
+  // =========================================================================
+  // 2. UNIFIED 1-SECOND PRICE POLLING & CHART CANDLE SYNC
+  // =========================================================================
+  function getActiveSymbols() {
+    var map = {};
+    CORE_3.forEach(function(s) { map[s] = true; });
+    map[app.mode === "futures" ? app.futCoin : app.udCoin] = true;
+    return Object.keys(map);
+  }
+
+  function applyPriceUpdate(sym, price, chgPct, h24, l24) {
+    if (!price || isNaN(price)) return;
+    var p = Number(price);
+    var prev = app.prices[sym] || {};
+    app.prices[sym] = {
+      price: p,
+      chgPct: (chgPct !== undefined && !isNaN(chgPct)) ? Number(chgPct) : (prev.chgPct || 0),
+      h24: (h24 && !isNaN(h24)) ? Number(h24) : (prev.h24 || p),
+      l24: (l24 && !isNaN(l24)) ? Number(l24) : (prev.l24 || p)
+    };
+
+    Object.keys(app.klines).forEach(function(k) {
+      if (k.indexOf(sym + "_") === 0) {
+        var arr = app.klines[k];
+        if (arr && arr.length > 0) {
+          var last = arr[arr.length - 1];
+          last.close = p;
+          if (p > last.high) last.high = p;
+          if (p < last.low) last.low = p;
+        }
+      }
+    });
+
+    var currentSym = app.mode === "futures" ? app.futCoin : app.udCoin;
+    if (sym === currentSym) {
+      updateTopTicker();
+    }
+  }
+
+  function updateTopTicker() {
+    var sym = app.mode === "futures" ? app.futCoin : app.udCoin;
+    var pairEl = document.getElementById("hdrPair");
+    var valEl = document.getElementById("hdrPrice");
+    var chgEl = document.getElementById("hdrChange");
+    var rngEl = document.getElementById("hdrRange");
+    if (pairEl) pairEl.textContent = sym;
+
+    var info = app.prices[sym];
+    if (info && valEl && chgEl) {
+      valEl.textContent = fmtP(info.price);
+      var sign = info.chgPct >= 0 ? "+" : "";
+      chgEl.textContent = sign + info.chgPct.toFixed(2) + "%";
+      chgEl.style.color = info.chgPct >= 0 ? "var(--green)" : "var(--red)";
+      if (rngEl) rngEl.textContent = "H:" + fmtP(info.h24) + " L:" + fmtP(info.l24);
+    }
+  }
+
+  async function syncPrices1s() {
+    var syms = getActiveSymbols();
+    await Promise.all(syms.map(async function(sym) {
+      try {
+        var data = await apiGet("/ticker/24hr?symbol=" + sym);
+        if (data && data.lastPrice) {
+          applyPriceUpdate(
+            sym,
+            parseFloat(data.lastPrice),
+            parseFloat(data.priceChangePercent),
+            parseFloat(data.highPrice),
+            parseFloat(data.lowPrice)
+          );
+        }
+      } catch (e) {}
+    }));
+    renderAllCharts();
+    if (app.mode === "updown") updateUpDownBanner();
+  }
+
+  async function loadKlines(sym, tf, limit) {
+    // Pull 260 candles for accurate EMA(99) & OBV warmup; lock screen view to 172 candles
+    var lim = limit || 260;
+    try {
+      var raw = await apiGet("/klines?symbol=" + sym + "&interval=" + tf + "&limit=" + lim);
+      if (Array.isArray(raw) && raw.length > 0) {
+        var parsed = raw.map(function(r) {
+          return {
+            time: Number(r[0]),
+            open: parseFloat(r[1]),
+            high: parseFloat(r[2]),
+            low: parseFloat(r[3]),
+            close: parseFloat(r[4]),
+            volume: parseFloat(r[5])
+          };
+        });
+        var live = app.prices[sym];
+        if (live && live.price) {
+          var last = parsed[parsed.length - 1];
+          last.close = live.price;
+          if (live.price > last.high) last.high = live.price;
+          if (live.price < last.low) last.low = live.price;
+        }
+        app.klines[sym + "_" + tf] = parsed;
+        return parsed;
+      }
+    } catch (e) {}
+    return app.klines[sym + "_" + tf] || [];
+  }
+
+  async function refreshAllVisibleKlines() {
+    if (app.mode === "futures") {
+      await Promise.all(["5m", "15m", "30m", "1h"].map(function(tf) {
+        return loadKlines(app.futCoin, tf, 260);
+      }));
+    } else {
+      if (app.udView === "per_time") {
+        await Promise.all(CORE_3.map(function(s) {
+          return loadKlines(s, app.udDur, 260);
+        }));
+      } else {
+        await Promise.all(["5m", "15m", "1h", "1d"].map(function(tf) {
+          return loadKlines(app.udCoin, tf, 260);
+        }));
+      }
+    }
+    renderAllCharts();
+    if (app.mode === "updown") updateUpDownBanner();
+  }
+
+  window.forceSyncNow = async function() {
+    var btn = document.getElementById("btnSync");
+    if (btn) btn.classList.add("spinning");
+    toast("Menyinkronkan harga live & grafik...");
+    await syncPrices1s();
+    await refreshAllVisibleKlines();
+    setTimeout(function() {
+      if (btn) btn.classList.remove("spinning");
+      toast("Harga & grafik 100% sinkron!");
+    }, 400);
+  };
+
+  // =========================================================================
+  // 3. TECHNICAL INDICATORS (172-CANDLE SCREEN ENGINE + 36/54 LOCAL SWINGS)
+  // =========================================================================
+  function calcEMA(arr, period) {
+    if (!arr || arr.length === 0) return [];
+    var k = 2 / (period + 1);
+    var out = [arr[0]];
+    for (var i = 1; i < arr.length; i++) {
+      out.push(arr[i] * k + out[i - 1] * (1 - k));
+    }
+    return out;
+  }
+
+  function calcRSI(closes, period) {
+    var p = period || 6;
+    if (!closes || closes.length < p + 1) return 50;
+    var g = 0, l = 0;
+    for (var i = 1; i <= p; i++) {
+      var d = closes[i] - closes[i - 1];
+      if (d >= 0) g += d; else l -= d;
+    }
+    var avgG = g / p, avgL = l / p;
+    for (var j = p + 1; j < closes.length; j++) {
+      var diff = closes[j] - closes[j - 1];
+      avgG = (avgG * (p - 1) + (diff >= 0 ? diff : 0)) / p;
+      avgL = (avgL * (p - 1) + (diff < 0 ? -diff : 0)) / p;
+    }
+    if (avgL === 0) return 100;
+    return 100 - (100 / (1 + avgG / avgL));
+  }
+
+  function calcATR(candles, period) {
+    var p = period || 14;
+    if (!candles || candles.length < p + 1) return 0;
+    var trs = [];
+    for (var i = 1; i < candles.length; i++) {
+      var c = candles[i], prev = candles[i - 1];
+      trs.push(Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close)));
+    }
+    var emaTr = calcEMA(trs, p);
+    return emaTr[emaTr.length - 1] || 0;
+  }
+
+  function calcADX(candles, period) {
+    var p = period || 14;
+    if (!candles || candles.length < p * 2) return 20;
+    var trs = [], pDM = [], mDM = [];
+    for (var i = 1; i < candles.length; i++) {
+      var c = candles[i], prev = candles[i - 1];
+      trs.push(Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close)));
+      var up = c.high - prev.high;
+      var dn = prev.low - c.low;
+      pDM.push(up > dn && up > 0 ? up : 0);
+      mDM.push(dn > up && dn > 0 ? dn : 0);
+    }
+    var sTR = calcEMA(trs, p);
+    var sP = calcEMA(pDM, p);
+    var sM = calcEMA(mDM, p);
+    var dxs = [];
+    for (var j = 0; j < sTR.length; j++) {
+      var pdi = sTR[j] ? (sP[j] / sTR[j]) * 100 : 0;
+      var mdi = sTR[j] ? (sM[j] / sTR[j]) * 100 : 0;
+      var sum = pdi + mdi;
+      dxs.push(sum ? (Math.abs(pdi - mdi) / sum) * 100 : 0);
+    }
+    var adxArr = calcEMA(dxs, p);
+    return adxArr[adxArr.length - 1] || 20;
+  }
+
+  function calcOBV(candles) {
+    if (!candles || candles.length < 15) return { obv: 0, ema10: 0, bullish: false };
+    var series = [0];
+    for (var i = 1; i < candles.length; i++) {
+      var prev = series[i - 1];
+      if (candles[i].close > candles[i - 1].close) series.push(prev + candles[i].volume);
+      else if (candles[i].close < candles[i - 1].close) series.push(prev - candles[i].volume);
+      else series.push(prev);
+    }
+    var e10 = calcEMA(series, 10);
+    var obv = series[series.length - 1];
+    var ema10 = e10[e10.length - 1];
+    return { obv: obv, ema10: ema10, bullish: obv >= ema10 };
+  }
+
+  function analyzeCandles(candles) {
+    if (!candles || candles.length < 30) {
+      return {
+        close: 0, open: 0, high: 0, low: 0,
+        ema7: 0, ema25: 0, ema99: 0,
+        rsi6: 50, adx14: 20, atr14: 0,
+        obv: { obv: 0, ema10: 0, bullish: false },
+        volCur: 0, volMa5: 0,
+        swingHigh: 0, swingLow: 0,
+        localHigh36: 0, localLow36: 0,
+        localHigh54: 0, localLow54: 0,
+        screenHigh172: 0, screenLow172: 0,
+        ema7Arr: [], ema25Arr: [], ema99Arr: [],
+        footer: {
+          regime: "SIDEWAYS",
+          cls: "neutral",
+          bullPts: 0,
+          bearPts: 0,
+          emaTxt: "Memuat data candle...",
+          obvTxt: "Memuat OBV...",
+          momTxt: "Memuat RSI(6) & ADX(14)...",
+          volTxt: "Memuat Volume..."
+        }
+      };
+    }
+
+    var closes = candles.map(function(c) { return c.close; });
+    var ema7Arr = calcEMA(closes, 7);
+    var ema25Arr = calcEMA(closes, 25);
+    var ema99Arr = calcEMA(closes, 99);
+
+    var screen172 = candles.slice(-172);
+    var last = screen172[screen172.length - 1];
+    var recent36 = screen172.slice(-36);
+    var recent54 = screen172.slice(-54);
+
+    var localHigh36 = Math.max.apply(null, recent36.map(function(c) { return c.high; }));
+    var localLow36 = Math.min.apply(null, recent36.map(function(c) { return c.low; }));
+    var localHigh54 = Math.max.apply(null, recent54.map(function(c) { return c.high; }));
+    var localLow54 = Math.min.apply(null, recent54.map(function(c) { return c.low; }));
+    var screenHigh172 = Math.max.apply(null, screen172.map(function(c) { return c.high; }));
+    var screenLow172 = Math.min.apply(null, screen172.map(function(c) { return c.low; }));
+
+    var last5 = screen172.slice(-5).map(function(c) { return c.volume; });
+    var volMa5 = last5.reduce(function(a, b) { return a + b; }, 0) / last5.length;
+
+    var e7 = ema7Arr[ema7Arr.length - 1];
+    var e25 = ema25Arr[ema25Arr.length - 1];
+    var e99 = ema99Arr[ema99Arr.length - 1];
+    var rsi6 = calcRSI(closes, 6);
+    var adx14 = calcADX(screen172, 14);
+    var atr14 = calcATR(screen172, 14);
+    var obv = calcOBV(candles);
+
+    var bullPts = 0, bearPts = 0;
+    if (last.close > e25 && e7 > e25) bullPts++;
+    else if (last.close < e25 && e7 < e25) bearPts++;
+
+    if (last.close > e99) bullPts++;
+    else if (last.close < e99) bearPts++;
+
+    if (obv.bullish) bullPts++;
+    else bearPts++;
+
+    if (rsi6 >= 52 && adx14 >= 18) bullPts++;
+    else if (rsi6 <= 48 && adx14 >= 18) bearPts++;
+
+    var vRatio = volMa5 > 0 ? last.volume / volMa5 : 1;
+    if (vRatio >= 0.9 && last.close >= last.open) bullPts++;
+    else if (vRatio >= 0.9 && last.close < last.open) bearPts++;
+
+    var regime = "SIDEWAYS", cls = "neutral";
+    if (bullPts >= 3 && bullPts > bearPts) { regime = "BULLISH"; cls = "bull"; }
+    else if (bearPts >= 3 && bearPts > bullPts) { regime = "BEARISH"; cls = "bear"; }
+
+    var emaTxt;
+    if (last.close > e7 && e7 > e25 && e25 > e99) {
+      emaTxt = "Uptrend Penuh: Harga > E7 (" + fmtP(e7) + ") > E25 (" + fmtP(e25) + ") > E99 (" + fmtP(e99) + ")";
+    } else if (last.close < e7 && e7 < e25 && e25 < e99) {
+      emaTxt = "Breakdown Penuh: Harga < E7 (" + fmtP(e7) + ") < E25 (" + fmtP(e25) + ") < E99 (" + fmtP(e99) + ")";
+    } else if (last.close > e99 && e7 > e99) {
+      emaTxt = "Breakout Bullish: Harga & E7 (" + fmtP(e7) + ") > E99 (" + fmtP(e99) + ") | E25: " + fmtP(e25);
+    } else if (last.close < e99 && e7 < e99) {
+      emaTxt = "Breakdown Bearish: Harga & E7 (" + fmtP(e7) + ") < E99 (" + fmtP(e99) + ") | E25: " + fmtP(e25);
+    } else if (last.close > e25 && e7 > e25) {
+      emaTxt = "Momentum Naik: Harga > E7 (" + fmtP(e7) + ") > E25 (" + fmtP(e25) + ") | E99: " + fmtP(e99);
+    } else if (last.close < e25 && e7 < e25) {
+      emaTxt = "Tekanan Turun: Harga < E7 (" + fmtP(e7) + ") < E25 (" + fmtP(e25) + ") | E99: " + fmtP(e99);
+    } else {
+      emaTxt = "Konsolidasi: E7 " + fmtP(e7) + " | E25 " + fmtP(e25) + " | E99 " + fmtP(e99);
+    }
+
+    var obvTxt = (obv.bullish ? "Akumulasi Aktif" : "Distribusi Aktif") +
+      " (" + fmtK(obv.obv) + (obv.bullish ? " > " : " < ") + "EMA10 " + fmtK(obv.ema10) + ")";
+
+    var rsiLbl = rsi6 >= 70 ? "Overbought" : (rsi6 <= 30 ? "Oversold" : (rsi6 >= 50 ? "Bullish Zone" : "Bearish Zone"));
+    var adxLbl = adx14 >= 25 ? "Tren Kuat" : (adx14 >= 20 ? "Terarah" : "Sideways");
+    var momTxt = "RSI(6): " + rsi6.toFixed(1) + " (" + rsiLbl + ") • ADX(14): " + adx14.toFixed(1) + " (" + adxLbl + ")";
+
+    var volLbl = vRatio >= 1.15 ? "Vol Tinggi" : (vRatio >= 0.85 ? "Vol Normal" : "Vol Menyusut");
+    var activeScore = Math.max(bullPts, bearPts);
+    var volTxt = volLbl + " (" + fmtK(last.volume) + " vs MA5 " + fmtK(volMa5) + ") • Skor " + activeScore + "/5";
+
+    return {
+      close: last.close, open: last.open, high: last.high, low: last.low,
+      ema7: e7, ema25: e25, ema99: e99,
+      rsi6: rsi6, adx14: adx14, atr14: atr14,
+      obv: obv, volCur: last.volume, volMa5: volMa5,
+      swingHigh: localHigh36, swingLow: localLow36,
+      localHigh36: localHigh36, localLow36: localLow36,
+      localHigh54: localHigh54, localLow54: localLow54,
+      screenHigh172: screenHigh172, screenLow172: screenLow172,
+      ema7Arr: ema7Arr, ema25Arr: ema25Arr, ema99Arr: ema99Arr,
+      footer: {
+        regime: regime,
+        cls: cls,
+        bullPts: bullPts,
+        bearPts: bearPts,
+        emaTxt: emaTxt,
+        obvTxt: obvTxt,
+        momTxt: momTxt,
+        volTxt: volTxt
+      }
+    };
+  }
+
+  // =========================================================================
+  // 4. MODE NAIK / TURUN ENGINE (ROLLING 100-SESI CLOSED + TOP 4/5 RANKING)
+  // =========================================================================
+  app.udStatsCache = {};
+  app.udStatsLoading = {};
+
+  async function fetchPaginatedKlines(sym, interval, totalNeeded, endTimeMs) {
+    var collected = [];
+    var cursorEnd = endTimeMs;
+    var guard = 0;
+    while (collected.length < totalNeeded && guard < 6) {
+      guard++;
+      var batch = Math.min(1000, totalNeeded - collected.length + 10);
+      var url = "/klines?symbol=" + sym + "&interval=" + interval + "&limit=" + batch + "&endTime=" + cursorEnd;
+      try {
+        var raw = await apiGet(url);
+        if (!Array.isArray(raw) || raw.length === 0) break;
+        var mapped = raw.map(function(r) {
+          return {
+            openTime: Number(r[0]),
+            open: parseFloat(r[1]),
+            high: parseFloat(r[2]),
+            low: parseFloat(r[3]),
+            close: parseFloat(r[4]),
+            closeTime: Number(r[6])
+          };
+        }).filter(function(c) {
+          return c.closeTime <= endTimeMs;
+        });
+        if (mapped.length === 0) break;
+        collected = mapped.concat(collected);
+        cursorEnd = mapped[0].openTime - 1;
+        if (raw.length < batch) break;
+      } catch (e) {
+        break;
+      }
+    }
+    var seen = {};
+    var dedup = [];
+    for (var i = 0; i < collected.length; i++) {
+      var k = collected[i].openTime;
+      if (!seen[k]) {
+        seen[k] = true;
+        dedup.push(collected[i]);
+      }
+    }
+    dedup.sort(function(a, b) { return a.openTime - b.openTime; });
+    return dedup;
+  }
+
+  function getClosedBoundaryMs(dur, nowMs) {
+    if (dur === "5m") {
+      var step5 = 5 * 60000;
+      return Math.floor(nowMs / step5) * step5;
+    }
+    if (dur === "15m") {
+      var step15 = 15 * 60000;
+      return Math.floor(nowMs / step15) * step15;
+    }
+    if (dur === "1h") {
+      var step1h = 60 * 60000;
+      return Math.floor(nowMs / step1h) * step1h;
+    }
+    // 1D session starts strictly at 23:00 WIB = 16:00 UTC
+    var offset16h = 16 * 3600000;
+    var step1d = 24 * 3600000;
+    return Math.floor((nowMs - offset16h) / step1d) * step1d + offset16h;
+  }
+
+  function fmtWibHourLabel(stepIdx) {
+    var wibHour = (23 + stepIdx) % 24;
+    return String(wibHour).padStart(2, "0") + ":00 WIB";
+  }
+
+  function formatAcuanShort(dur, step) {
+    if (!step) return "--";
+    if (dur === "1d") return "Close Jam " + fmtWibHourLabel(step);
+    return "Close Menit ke-" + step;
+  }
+
+  function isLateStep(dur, step) {
+    if (dur === "5m") return step >= 4;
+    if (dur === "15m") return step >= 12;
+    if (dur === "1h") return step >= 50;
+    if (dur === "1d") return step >= 21;
+    return false;
+  }
+
+  async function compute100SessionAcuan(sym, dur, force) {
+    var nowMs = Date.now();
+    var sessionStartMs = getClosedBoundaryMs(dur, nowMs);
+    var cacheKey = sym + "_" + dur + "_" + sessionStartMs;
+
+    if (!force && app.udStatsCache[cacheKey]) {
+      return app.udStatsCache[cacheKey];
+    }
+    if (app.udStatsLoading[cacheKey]) {
+      return app.udStatsLoading[cacheKey];
+    }
+
+    var promise = (async function() {
+      var subInterval = dur === "1d" ? "1h" : "1m";
+      var subMs = dur === "1d" ? 3600000 : 60000;
+      var stepsPerSession = dur === "5m" ? 5 : (dur === "15m" ? 15 : (dur === "1h" ? 60 : 24));
+      var sessionMs = stepsPerSession * subMs;
+      var targetSessions = 100;
+      var totalCandlesNeeded = targetSessions * stepsPerSession;
+
+      // Rolling Window: strictly 100 closed sessions prior to current active sessionStartMs
+      var histCandles = await fetchPaginatedKlines(sym, subInterval, totalCandlesNeeded, sessionStartMs - 1);
+
+      var byOpenTime = {};
+      for (var i = 0; i < histCandles.length; i++) {
+        byOpenTime[histCandles[i].openTime] = histCandles[i];
+      }
+
+      var validSessions = [];
+      for (var s = 1; s <= targetSessions + 6; s++) {
+        if (validSessions.length >= targetSessions) break;
+        var sStart = sessionStartMs - s * sessionMs;
+        var firstC = byOpenTime[sStart];
+        var lastC = byOpenTime[sStart + (stepsPerSession - 1) * subMs];
+        if (!firstC || !lastC) continue;
+
+        var sOpen = firstC.open;
+        var sClose = lastC.close;
+        if (sClose === sOpen) continue; // skip flat doji
+        var finalUp = sClose > sOpen;
+
+        var stepCloses = [];
+        var complete = true;
+        for (var k = 1; k < stepsPerSession; k++) {
+          var cStep = byOpenTime[sStart + (k - 1) * subMs];
+          if (!cStep) { complete = false; break; }
+          stepCloses.push({ step: k, close: cStep.close });
+        }
+        if (!complete) continue;
+
+        validSessions.push({
+          sStart: sStart,
+          sOpen: sOpen,
+          sClose: sClose,
+          finalUp: finalUp,
+          stepCloses: stepCloses
+        });
+      }
+
+      var totalEvaluated = validSessions.length;
+      var allStepsStats = [];
+
+      for (var step = 1; step < stepsPerSession; step++) {
+        var hits = 0;
+        var counted = 0;
+        for (var j = 0; j < validSessions.length; j++) {
+          var vs = validSessions[j];
+          var sc = vs.stepCloses[step - 1].close;
+          if (sc === vs.sOpen) continue;
+          counted++;
+          var stepUp = sc > vs.sOpen;
+          if (stepUp === vs.finalUp) hits++;
+        }
+        var wr = counted > 0 ? (hits / counted) * 100 : 0;
+        allStepsStats.push({
+          step: step,
+          winrate: wr,
+          hits: hits,
+          counted: counted,
+          label: formatAcuanShort(dur, step),
+          isLate: isLateStep(dur, step)
+        });
+      }
+
+      // Sort descending by winrate; tie-breaker: earlier step (more time left to enter)
+      var sortedSteps = allStepsStats.slice().sort(function(a, b) {
+        if (Math.abs(b.winrate - a.winrate) > 0.001) return b.winrate - a.winrate;
+        return a.step - b.step;
+      });
+
+      var topCount = dur === "5m" ? 4 : 5;
+      var topSteps = sortedSteps.slice(0, topCount);
+      var bestItem = topSteps[0] || { step: 1, winrate: 0, hits: 0, counted: 0, label: "--", isLate: false };
+
+      // Fetch active session sub-candles so we can read exact Open & every Acuan Close live
+      var activeRaw = [];
+      try {
+        var rAct = await apiGet("/klines?symbol=" + sym + "&interval=" + subInterval + "&startTime=" + sessionStartMs + "&limit=" + (stepsPerSession + 2));
+        if (Array.isArray(rAct)) {
+          activeRaw = rAct.map(function(r) {
+            return {
+              openTime: Number(r[0]),
+              open: parseFloat(r[1]),
+              close: parseFloat(r[4]),
+              closeTime: Number(r[6])
+            };
+          });
+        }
+      } catch (e) {}
+
+      var resObj = {
+        sym: sym,
+        dur: dur,
+        sessionStartMs: sessionStartMs,
+        sessionEndMs: sessionStartMs + sessionMs,
+        subMs: subMs,
+        stepsPerSession: stepsPerSession,
+        totalEvaluated: totalEvaluated,
+        bestStep: bestItem.step,
+        bestWinrate: bestItem.winrate,
+        bestHits: bestItem.hits,
+        acuanLabel: bestItem.label,
+        topSteps: topSteps,
+        allStepsStats: allStepsStats,
+        activeCandles: activeRaw,
+        fetchedAt: Date.now()
+      };
+
+      app.udStatsCache[cacheKey] = resObj;
+      delete app.udStatsLoading[cacheKey];
+      return resObj;
+    })();
+
+    app.udStatsLoading[cacheKey] = promise;
+    return promise;
+  }
+
+  function evaluateStepStatus(stat, stepItem, nowMs, sessionOpen) {
+    var acuanCloseTimeMs = stat.sessionStartMs + stepItem.step * stat.subMs;
+    var isReached = nowMs >= acuanCloseTimeMs;
+    var waitSec = Math.max(0, Math.ceil((acuanCloseTimeMs - nowMs) / 1000));
+
+    var closePrice = null;
+    if (isReached && stat.activeCandles && stat.activeCandles.length > 0) {
+      var targetOpenTime = stat.sessionStartMs + (stepItem.step - 1) * stat.subMs;
+      for (var i = 0; i < stat.activeCandles.length; i++) {
+        if (stat.activeCandles[i].openTime === targetOpenTime) {
+          closePrice = stat.activeCandles[i].close;
+          break;
+        }
+      }
+    }
+
+    var direction = null;
+    if (isReached && closePrice !== null && sessionOpen > 0) {
+      if (closePrice > sessionOpen) direction = "NAIK";
+      else if (closePrice < sessionOpen) direction = "TURUN";
+      else direction = "FLAT";
+    }
+
+    return {
+      isReached: isReached,
+      waitSec: waitSec,
+      closePrice: closePrice,
+      direction: direction
+    };
+  }
+
+  function fmtWaitClock(sec) {
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    if (h > 0) return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  async function refreshUdStatisticalEngine(force) {
+    if (app.mode !== "updown") return;
+
+    var tasks = [];
+    if (app.udView === "per_time") {
+      CORE_3.forEach(function(sym) {
+        tasks.push(compute100SessionAcuan(sym, app.udDur, force));
+      });
+    } else {
+      ["5m", "15m", "1h", "1d"].forEach(function(d) {
+        tasks.push(compute100SessionAcuan(app.udCoin, d, force));
+      });
+    }
+
+    var refSym = app.udView === "per_time" ? "BTCUSDT" : app.udCoin;
+    ["5m", "15m", "1h", "1d"].forEach(function(d) {
+      compute100SessionAcuan(refSym, d, false).then(function(st) {
+        var pill = document.getElementById("durAcuan_" + d);
+        if (pill && st && st.topSteps && st.topSteps.length > 0) {
+          // If #1 is late-session and #2 >= 60%, show #1 & #2 hint on pill
+          var p1 = st.topSteps[0];
+          var p2 = st.topSteps[1];
+          if (p1.isLate && p2 && p2.winrate >= 60) {
+            pill.textContent = "#1 " + p1.label.replace("Close ", "") + " (" + p1.winrate.toFixed(0) + "%) | #2 " + p2.label.replace("Close ", "") + " (" + p2.winrate.toFixed(0) + "%)";
+          } else {
+            pill.textContent = "Top: " + p1.label.replace("Close ", "") + " (" + p1.winrate.toFixed(0) + "%)";
+          }
+        }
+      });
+    });
+
+    await Promise.all(tasks);
+    renderUdAutoLockBoard();
+  }
+
+  window.forceRefreshUdStats = async function() {
+    toast("Mengaudit ulang rolling 100 sesi tertutup dari Binance...");
+    await refreshUdStatisticalEngine(true);
+    toast("Rolling 100 sesi selesai & peringkat diperbarui!");
+  };
+
+  function renderUdAutoLockBoard() {
+    var board = document.getElementById("udAutoLockBoard");
+    if (!board) return;
+    if (app.mode !== "updown") {
+      board.classList.add("hidden");
+      return;
+    }
+    board.classList.remove("hidden", "border-green", "border-amber", "border-red");
+
+    var nowMs = Date.now();
+    var items = [];
+    if (app.udView === "per_time") {
+      CORE_3.forEach(function(sym) {
+        var sMs = getClosedBoundaryMs(app.udDur, nowMs);
+        var st = app.udStatsCache[sym + "_" + app.udDur + "_" + sMs];
+        if (st) items.push(st);
+      });
+    } else {
+      ["5m", "15m", "1h", "1d"].forEach(function(d) {
+        var sMs = getClosedBoundaryMs(d, nowMs);
+        var st = app.udStatsCache[app.udCoin + "_" + d + "_" + sMs];
+        if (st) items.push(st);
+      });
+    }
+
+    if (items.length === 0) {
+      board.innerHTML = [
+        '<div class="sig-head">',
+        '  <div>',
+        '    <div class="sig-title">🎯 PERINGKAT WAKTU ACUAN TERBAIK — ROLLING 100 SESI CLOSED</div>',
+        '    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Menarik 100 sesi tertutup terakhir dari server Binance untuk menyusun peringkat menit/jam paling akurat...</div>',
+        '  </div>',
+        '</div>'
+      ].join("");
+      return;
+    }
+
+    var bestWr = Math.max.apply(null, items.map(function(x) { return x.bestWinrate; }));
+    board.classList.add(bestWr >= 68 ? "border-green" : (bestWr >= 60 ? "border-amber" : "border-red"));
+
+    var cardsHtml = items.map(function(st) {
+      var livePrice = (app.prices[st.sym] && app.prices[st.sym].price) || 0;
+      var sessionOpen = (st.activeCandles && st.activeCandles.length > 0) ? st.activeCandles[0].open : livePrice;
+      var tier = st.bestWinrate >= 68 ? "green" : (st.bestWinrate >= 60 ? "amber" : "red");
+      var tierLabel = st.bestWinrate >= 68 ? "KUAT (≥68%)" : (st.bestWinrate >= 60 ? "CUKUP (60–67%)" : "SKIP (<60%)");
+
+      var durNames = { "5m": "Opsi 5 Menit", "15m": "Opsi 15 Menit", "1h": "Opsi 1 Jam", "1d": "Opsi 1 Hari (23:00 WIB)" };
+      var headTitle = app.udView === "per_time"
+        ? st.sym.replace("USDT", "") + " • " + durNames[st.dur]
+        : durNames[st.dur] + " (" + st.sym.replace("USDT", "") + ")";
+
+      var rankTitle = st.dur === "5m" ? "TOP 4 MENIT PALING AKURAT (100 SESI)" : "TOP 5 WAKTU PALING AKURAT (100 SESI)";
+
+      var rowsHtml = st.topSteps.map(function(stepItem, rIdx) {
+        var ev = evaluateStepStatus(st, stepItem, nowMs, sessionOpen);
+        var wrCol = stepItem.winrate >= 68 ? "var(--green)" : (stepItem.winrate >= 60 ? "#b45309" : "var(--red)");
+        var rowBg = stepItem.winrate >= 68 ? "rgba(16,185,129,0.08)" : (stepItem.winrate >= 60 ? "rgba(245,158,11,0.08)" : "rgba(239,68,68,0.06)");
+        var lateTag = stepItem.isLate
+          ? ' <span style="font-size:9px;background:#fee2e2;color:#b91c1c;padding:1px 4px;border-radius:4px;font-weight:800;">MEPET</span>'
+          : ' <span style="font-size:9px;background:#dcfce7;color:#15803d;padding:1px 4px;border-radius:4px;font-weight:800;">IDEAL</span>';
+
+        var rightBadge = "";
+        if (stepItem.winrate < 60) {
+          rightBadge = '<span style="font-size:10px;font-weight:800;color:var(--red);">SKIP (&lt;60%)</span>';
+        } else if (!ev.isReached) {
+          rightBadge = '<span style="font-size:10px;font-weight:800;color:#b45309;">⏳ ' + fmtWaitClock(ev.waitSec) + '</span>';
+        } else if (ev.closePrice === null) {
+          rightBadge = '<span style="font-size:10px;font-weight:800;color:var(--primary);">🔄 Cek...</span>';
+        } else if (ev.direction === "NAIK") {
+          rightBadge = '<span style="background:var(--green);color:#fff;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:900;">▲ NAIK (' + fmtP(ev.closePrice) + ')</span>';
+        } else if (ev.direction === "TURUN") {
+          rightBadge = '<span style="background:var(--red);color:#fff;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:900;">▼ TURUN (' + fmtP(ev.closePrice) + ')</span>';
+        } else {
+          rightBadge = '<span style="background:#64748b;color:#fff;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:900;">◆ FLAT</span>';
+        }
+
+        return [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:' + rowBg + ';border:1px solid var(--border);border-radius:8px;padding:6px 8px;flex-wrap:wrap;">',
+          '  <div class="mono" style="font-size:11px;">',
+          '    <strong style="color:var(--primary);">#' + (rIdx + 1) + '</strong> ',
+          '    <strong>' + stepItem.label + '</strong>' + lateTag,
+          '    <div style="font-size:10px;color:' + wrCol + ';font-weight:800;">Akurasi: ' + stepItem.winrate.toFixed(1) + '% (' + stepItem.hits + '/' + stepItem.counted + ')</div>',
+          '  </div>',
+          '  <div class="mono" style="text-align:right;">' + rightBadge + '</div>',
+          '</div>'
+        ].join("");
+      }).join("");
+
+      return [
+        '<div class="ud-item ' + tier + '">',
+        '  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">',
+        '    <strong style="font-size:13px;">' + headTitle + '</strong>',
+        '    <span class="conf-badge ' + tier + ' mono">Top: ' + st.bestWinrate.toFixed(1) + '% • ' + tierLabel + '</span>',
+        '  </div>',
+        '  <div class="mono" style="font-size:11px;background:#ffffff;border:1px solid var(--border);border-radius:8px;padding:6px 8px;margin-bottom:7px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">',
+        '    <span>Open Sesi: <strong>' + fmtP(sessionOpen) + '</strong></span>',
+        '    <span>Live: <strong>' + fmtP(livePrice) + '</strong></span>',
+        '  </div>',
+        '  <div style="font-size:10px;font-weight:900;color:var(--text-muted);letter-spacing:0.3px;margin-bottom:5px;">' + rankTitle + '</div>',
+        '  <div style="display:flex;flex-direction:column;gap:5px;">' + rowsHtml + '</div>',
+        '</div>'
+      ].join("");
+    }).join("");
+
+    board.innerHTML = [
+      '<div class="sig-head">',
+      '  <div>',
+      '    <div class="sig-title">🎯 PERINGKAT WAKTU ACUAN TERBAIK — ROLLING 100 SESI CLOSED</div>',
+      '    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Jika #1 bertanda <strong style="color:#b91c1c;">MEPET</strong> di akhir sesi, langsung gunakan peringkat #2 atau #3 yang bertanda <strong style="color:#15803d;">IDEAL</strong> • Standar Minimal ≥ 60%</div>',
+      '  </div>',
+      '</div>',
+      '<div class="ud-grid">' + cardsHtml + '</div>'
+    ].join("");
+  }
+
+  // =========================================================================
+  // 5. MODE FUTURES ENGINE (100% EXACT SCREENSHOT MASTER CALL MUAK ULTIMATE)
+  // =========================================================================
+  function getVolProfile(sym) {
+    if (sym === "BTCUSDT" || sym === "ETHUSDT") {
+      return {
+        slPct: 0.0075,
+        maxEntryDist: 0.0045,
+        tp1BreakBuffer: 0.0024,
+        tp2ExtBuffer: 0.0095,
+        label: "0.75%",
+        assetClass: "Low-Volatility Mega-Cap Asset"
+      };
+    }
+    if (sym === "BNBUSDT" || sym === "SOLUSDT" || sym === "XRPUSDT") {
+      return {
+        slPct: 0.0115,
+        maxEntryDist: 0.0065,
+        tp1BreakBuffer: 0.0024,
+        tp2ExtBuffer: 0.0135,
+        label: "1.15%",
+        assetClass: "High-Beta Major Asset"
+      };
+    }
+    return {
+      slPct: 0.0155,
+      maxEntryDist: 0.0085,
+      tp1BreakBuffer: 0.0035,
+      tp2ExtBuffer: 0.0185,
+      label: "1.55%",
+      assetClass: "High-Volatility Altcoin Asset"
+    };
+  }
+
+  function calcRsiArray(closes, period) {
+    var p = period || 14;
+    if (!closes || closes.length < p + 1) return 50;
+    return calcRSI(closes, p);
+  }
+
+  async function executeFuturesMuakUltimate() {
+    var sym = app.futCoin;
+    toast("Menjalankan MASTER CALL MUAK ULTIMATE (" + sym + ")...");
+
+    var sets = await Promise.all([
+      loadKlines(sym, "5m", 260),
+      loadKlines(sym, "15m", 260),
+      loadKlines(sym, "30m", 260),
+      loadKlines(sym, "1h", 260)
+    ]);
+
+    var a5 = analyzeCandles(sets[0]);
+    var a15 = analyzeCandles(sets[1]);
+    var a30 = analyzeCandles(sets[2]);
+    var a1h = analyzeCandles(sets[3]);
+
+    var c5 = sets[0].map(function(x) { return x.close; });
+    var c15 = sets[1].map(function(x) { return x.close; });
+    var c30 = sets[2].map(function(x) { return x.close; });
+    var c1h = sets[3].map(function(x) { return x.close; });
+
+    var rsi30_14 = calcRsiArray(c30, 14);
+    var rsi30_24 = calcRsiArray(c30, 24);
+    var rsi1h_14 = calcRsiArray(c1h, 14);
+    var rsi1h_24 = calcRsiArray(c1h, 24);
+
+    var live = app.prices[sym] || {
+      price: a5.close,
+      chgPct: 0,
+      h24: a15.localHigh54,
+      l24: a15.localLow54
+    };
+    var price = live.price || a5.close;
+    var chgPct = live.chgPct || 0;
+    var h24 = live.h24 || a15.localHigh54;
+    var l24 = live.l24 || a15.localLow54;
+
+    // 1. 4-TF EMA STACK & UNIVERSAL OBV ALIGNMENT
+    var bullPts = 0, bearPts = 0;
+
+    if (price > a1h.ema99 && a1h.ema7 > a1h.ema99) bullPts += 32;
+    else if (price < a1h.ema99 && a1h.ema7 < a1h.ema99) bearPts += 32;
+    else if (price > a1h.ema99) bullPts += 22;
+    else bearPts += 22;
+
+    if (price > a30.ema25 && a30.ema7 > a30.ema25) bullPts += 20;
+    else if (price < a30.ema25 && a30.ema7 < a30.ema25) bearPts += 20;
+    else if (price > a30.ema99) bullPts += 14;
+    else bearPts += 14;
+
+    if (price > a15.ema25 && a15.ema7 > a15.ema25) bullPts += (a15.adx14 >= 20 ? 20 : 16);
+    else if (price < a15.ema25 && a15.ema7 < a15.ema25) bearPts += (a15.adx14 >= 20 ? 20 : 16);
+    else if (price > a15.ema99) bullPts += 12;
+    else bearPts += 12;
+
+    var obvBullCount = [a5.obv.bullish, a15.obv.bullish, a30.obv.bullish, a1h.obv.bullish].filter(Boolean).length;
+    bullPts += obvBullCount * 7;
+    bearPts += (4 - obvBullCount) * 7;
+
+    var isLong = bullPts >= bearPts;
+    var confidence = Math.min(96, Math.max(54, Math.round(isLong ? bullPts : bearPts)));
+    var bias = isLong ? "LONG" : "SHORT";
+    var prof = getVolProfile(sym);
+
+    // 2. ONE ENTRY: EXACT PULLBACK CLUSTER (EMA99 5M, EMA25 15M, EMA7 1H, EMA25 30M)
+    var entryPrice;
+    if (isLong) {
+      var minValidLong = price * (1 - prof.maxEntryDist);
+      var lCandidates = [a5.ema99, a15.ema25, a30.ema25, a1h.ema7].filter(function(v) {
+        return v >= minValidLong && v <= price * 1.0005;
+      });
+      entryPrice = lCandidates.length > 0
+        ? lCandidates.reduce(function(s, v) { return s + v; }, 0) / lCandidates.length
+        : price * (1 - prof.maxEntryDist * 0.45);
+    } else {
+      var maxValidShort = price * (1 + prof.maxEntryDist);
+      var sCandidates = [a5.ema99, a15.ema25, a30.ema25, a1h.ema7].filter(function(v) {
+        return v <= maxValidShort && v >= price * 0.9995;
+      });
+      entryPrice = sCandidates.length > 0
+        ? sCandidates.reduce(function(s, v) { return s + v; }, 0) / sCandidates.length
+        : price * (1 + prof.maxEntryDist * 0.45);
+    }
+
+    // 3. SL AUTO-PROFILE MUAK (EXACT SCREENSHOT FORMULA: NEAR CLUSTER +/- BUFFER + SMALL SAFETY PAD)
+    var slPrice, slCalcBase, slCalcFormula, midFortress, expiryPrice;
+    if (isLong) {
+      slCalcBase = Math.min(a5.ema99, a30.ema25);
+      slCalcFormula = slCalcBase * (1 - prof.slPct);
+      var majorFloor = Math.min(a15.ema99, a30.ema99, a1h.ema99);
+      // Small safety buffer (~0.12%) beyond formula so SL clears EMA99 1H cleanly without blowing up distance
+      slPrice = Math.min(slCalcFormula * (1 - 0.0012), majorFloor * (1 - 0.0018));
+
+      midFortress = Math.min(a15.ema99, a1h.ema25);
+      expiryPrice = Math.min(midFortress * (1 - 0.0012), entryPrice - Math.abs(entryPrice - slPrice) * 0.42);
+    } else {
+      slCalcBase = Math.max(a5.ema99, a30.ema25);
+      slCalcFormula = slCalcBase * (1 + prof.slPct);
+      var majorCeil = Math.max(a15.ema99, a30.ema99, a1h.ema99);
+      // Small safety buffer (~0.12%) beyond formula (e.g. 71.26 -> 71.35) clearing EMA99 1H cleanly
+      slPrice = Math.max(slCalcFormula * (1 + 0.0012), majorCeil * (1 + 0.0018));
+
+      midFortress = Math.max(a15.ema99, a1h.ema25);
+      expiryPrice = Math.max(midFortress * (1 + 0.0012), entryPrice + Math.abs(slPrice - entryPrice) * 0.42);
+    }
+
+    // 4. TAKE PROFIT: TP1 BREAKS 24H EXTREME -> TP FINAL CONTINUATION (RR ~ 1 : 1.42)
+    var riskPts = Math.abs(entryPrice - slPrice);
+    var tp1Price, tpFinalPrice;
+    if (isLong) {
+      var activeHigh24 = (h24 > entryPrice && (h24 - entryPrice) / entryPrice <= 0.025) ? h24 : Math.max(a5.localHigh36, a15.localHigh36);
+      var res15m = Math.max(activeHigh24, a15.localHigh36);
+      tp1Price = Math.max(res15m * (1 + prof.tp1BreakBuffer), entryPrice + riskPts * 0.56);
+      var res30m = Math.max(a30.localHigh54, a1h.localHigh36, tp1Price + riskPts * 0.84);
+      tpFinalPrice = Math.max(res30m * (1 + prof.tp2ExtBuffer * 0.30), entryPrice + riskPts * 1.40);
+    } else {
+      var activeLow24 = (l24 > 0 && l24 < entryPrice && (entryPrice - l24) / entryPrice <= 0.025) ? l24 : Math.min(a5.localLow36, a15.localLow36);
+      var sup15m = Math.min(activeLow24, a15.localLow36);
+      tp1Price = Math.min(sup15m * (1 - prof.tp1BreakBuffer), entryPrice - riskPts * 0.56);
+      var sup30m = Math.min(a30.localLow54, a1h.localLow36, tp1Price - riskPts * 0.84);
+      tpFinalPrice = Math.min(sup30m * (1 - prof.tp2ExtBuffer * 0.30), entryPrice - riskPts * 1.40);
+    }
+
+    var rewardTp1Pts = Math.abs(tp1Price - entryPrice);
+    var rewardFinalPts = Math.abs(tpFinalPrice - entryPrice);
+    var rrRatio = riskPts > 0 ? (rewardFinalPts / riskPts).toFixed(2) : "1.42";
+
+    app.overlayLines = [
+      { label: "ENTRY " + bias, price: entryPrice, color: "#1d4ed8", dash: [] },
+      { label: "SL MUAK", price: slPrice, color: "#dc2626", dash: [5, 4] },
+      { label: "TP1 (BEP)", price: tp1Price, color: "#059669", dash: [4, 4] },
+      { label: "TP FINAL", price: tpFinalPrice, color: "#047857", dash: [] },
+      { label: "EXPIRY", price: expiryPrice, color: "#d97706", dash: [2, 3] }
+    ];
+    renderAllCharts();
+
+    app.muakExpiryMs = Date.now() + 90 * 60 * 1000;
+    app.lastMuak = {
+      sym: sym,
+      coinShort: sym.replace("USDT", ""),
+      bias: bias,
+      confidence: confidence,
+      entryPrice: entryPrice,
+      slPrice: slPrice,
+      slCalcBase: slCalcBase,
+      slCalcFormula: slCalcFormula,
+      midFortress: midFortress,
+      tp1Price: tp1Price,
+      tpFinalPrice: tpFinalPrice,
+      expiryPrice: expiryPrice,
+      riskPts: riskPts,
+      rewardTp1Pts: rewardTp1Pts,
+      rewardFinalPts: rewardFinalPts,
+      rrRatio: rrRatio,
+      prof: prof,
+      a5: a5,
+      a15: a15,
+      a30: a30,
+      a1h: a1h,
+      rsi30_14: rsi30_14,
+      rsi30_24: rsi30_24,
+      rsi1h_14: rsi1h_14,
+      rsi1h_24: rsi1h_24,
+      h24: h24,
+      l24: l24,
+      price: price,
+      chgPct: chgPct
+    };
+
+    renderMuakPanel(app.lastMuak);
+  }
+
+  function buildMuakVerbatimLines(sig) {
+    var isLong = sig.bias === "LONG";
+    var chgStr = (sig.chgPct >= 0 ? "+" : "") + sig.chgPct.toFixed(2) + "%";
+
+    var biasHeadline = isLong
+      ? "LONG 🟢 (4-TF Bullish EMA Stack Lock & Universal OBV Accumulation Breakout)"
+      : "SHORT 🔴 (4-TF Bearish EMA Stack Lock & Universal OBV Distribution Breakdown)";
+
+    var cmp = isLong ? " > " : " < ";
+    var reason1 = (isLong
+      ? "4-TF Bullish EMA Alignment (Harga > EMA7 > EMA25 > EMA99): "
+      : "4-TF Bearish EMA Alignment (Harga < EMA7 < EMA25 < EMA99): ") +
+      sig.sym + " berada di kisaran " + fmtP(sig.price) + " (" + chgStr + ") dengan seluruh struktur rata-rata bergerak terkunci " +
+      (isLong ? "naik" : "turun") + " serempak pada keempat timeframe: " +
+      "5M (" + fmtP(sig.a5.close) + cmp + fmtP(sig.a5.ema7) + cmp + fmtP(sig.a5.ema25) + cmp + fmtP(sig.a5.ema99) + "), " +
+      "15M (" + fmtP(sig.a15.close) + cmp + fmtP(sig.a15.ema7) + cmp + fmtP(sig.a15.ema25) + cmp + fmtP(sig.a15.ema99) + "), " +
+      "30M (" + fmtP(sig.a30.close) + cmp + fmtP(sig.a30.ema7) + cmp + fmtP(sig.a30.ema25) + cmp + fmtP(sig.a30.ema99) + "), dan " +
+      "1H (" + fmtP(sig.a1h.close) + cmp + fmtP(sig.a1h.ema7) + cmp + fmtP(sig.a1h.ema25) + cmp + fmtP(sig.a1h.ema99) + ").";
+
+    var reason2 = (isLong
+      ? "Universal 4-TF OBV Accumulation (OBV > EMA10): "
+      : "Universal 4-TF OBV Distribution (OBV < EMA10): ") +
+      "Arus modal besar berada di " + (isLong ? "atas" : "bawah") + " garis sinyal EMA10-nya secara serempak pada semua timeframe — " +
+      "5M (" + fmtK(sig.a5.obv.obv) + " vs EMA10 " + fmtK(sig.a5.obv.ema10) + "), " +
+      "15M (" + fmtK(sig.a15.obv.obv) + " vs EMA10 " + fmtK(sig.a15.obv.ema10) + "), " +
+      "30M (" + fmtK(sig.a30.obv.obv) + " vs EMA10 " + fmtK(sig.a30.obv.ema10) + "), dan " +
+      "1H (" + fmtK(sig.a1h.obv.obv) + " vs EMA10 " + fmtK(sig.a1h.obv.ema10) + "), mengonfirmasi tekanan " +
+      (isLong ? "akumulasi berkelanjutan." : "distribusi berkelanjutan.");
+
+    var reason3 = (isLong ? "Bullish RSI Domain & Universal Volume Contraction: " : "Bearish RSI Domain & Universal Volume Contraction: ") +
+      "Seluruh RSI pada 1H (" + sig.a1h.rsi6.toFixed(2) + " / " + sig.rsi1h_14.toFixed(2) + " / " + sig.rsi1h_24.toFixed(2) + ") dan " +
+      "30M (" + sig.a30.rsi6.toFixed(2) + " / " + sig.rsi30_14.toFixed(2) + " / " + sig.rsi30_24.toFixed(2) + ") terkunci di wilayah " +
+      (isLong ? "bullish di atas 50" : "bearish di bawah 50") + ", sementara RSI(6) 5M (" + sig.a5.rsi6.toFixed(2) + ") dan RSI(6) 15M (" + sig.a15.rsi6.toFixed(2) + ") " +
+      (isLong ? "mendekati area jenuh beli lokal. " : "mendekati area jenuh jual lokal. ") +
+      "Di saat yang sama, volume transaksi terukur pada keempat TF — " +
+      "5M (" + fmtK(sig.a5.volCur) + " vs " + fmtK(sig.a5.volMa5) + "), " +
+      "15M (" + fmtK(sig.a15.volCur) + " vs " + fmtK(sig.a15.volMa5) + "), " +
+      "30M (" + fmtK(sig.a30.volCur) + " vs " + fmtK(sig.a30.volMa5) + "), dan " +
+      "1H (" + fmtK(sig.a1h.volCur) + " vs " + fmtK(sig.a1h.volMa5) + "), " +
+      (isLong
+        ? "membuka peluang koreksi pullback kecil ke kluster EMA sebelum menembus puncak High 24 jam (" + fmtP(sig.h24) + ")."
+        : "membuka peluang pantulan pullback kecil ke kluster EMA sebelum menjebol dasar Low 24 jam (" + fmtP(sig.l24) + ").");
+
+    var entryWhy1 = isLong
+      ? "Memanfaatkan koreksi pullback presisi dari kondisi RSI(6) 5M/15M (" + sig.a5.rsi6.toFixed(2) + " – " + sig.a15.rsi6.toFixed(2) + ") tepat ke pertemuan kluster lantai dinamis EMA99 5M (" + fmtP(sig.a5.ema99) + "), EMA25 15M (" + fmtP(sig.a15.ema25) + "), EMA7 1H (" + fmtP(sig.a1h.ema7) + "), dan EMA25 30M (" + fmtP(sig.a30.ema25) + ")."
+      : "Memanfaatkan pantulan pullback presisi dari kondisi RSI(6) 5M/15M (" + sig.a5.rsi6.toFixed(2) + " – " + sig.a15.rsi6.toFixed(2) + ") tepat ke pertemuan kluster atap dinamis EMA99 5M (" + fmtP(sig.a5.ema99) + "), EMA25 15M (" + fmtP(sig.a15.ema25) + "), EMA7 1H (" + fmtP(sig.a1h.ema7) + "), dan EMA25 30M (" + fmtP(sig.a30.ema25) + ").";
+
+    var entryWhy2 = isLong
+      ? "Terproteksi penuh di atas kluster bentengan EMA99 15M (" + fmtP(sig.a15.ema99) + "), EMA25 1H (" + fmtP(sig.a1h.ema25) + "), EMA99 30M (" + fmtP(sig.a30.ema99) + "), dan EMA99 1H (" + fmtP(sig.a1h.ema99) + ")."
+      : "Terproteksi penuh di bawah kluster bentengan EMA99 15M (" + fmtP(sig.a15.ema99) + "), EMA25 1H (" + fmtP(sig.a1h.ema25) + "), EMA99 30M (" + fmtP(sig.a30.ema99) + "), dan EMA99 1H (" + fmtP(sig.a1h.ema99) + ").";
+
+    var slHeader = isLong ? "Swing Low Terdekat & Support Major:" : "Swing High Terdekat & Resistance Major:";
+    var slCluster1 = isLong
+      ? "Dynamic Support Cluster EMA99 5M / EMA25 30M: " + fmtP(Math.min(sig.a5.ema99, sig.a30.ema25)) + " – " + fmtP(Math.max(sig.a5.ema99, sig.a30.ema25))
+      : "Dynamic Resistance Cluster EMA99 5M / EMA25 30M: " + fmtP(Math.min(sig.a5.ema99, sig.a30.ema25)) + " – " + fmtP(Math.max(sig.a5.ema99, sig.a30.ema25));
+    var slCluster2 = isLong
+      ? "Dynamic Support Cluster EMA99 15M / EMA25 1H: " + fmtP(Math.min(sig.a15.ema99, sig.a1h.ema25)) + " – " + fmtP(Math.max(sig.a15.ema99, sig.a1h.ema25))
+      : "Dynamic Resistance Cluster EMA99 15M / EMA25 1H: " + fmtP(Math.min(sig.a15.ema99, sig.a1h.ema25)) + " – " + fmtP(Math.max(sig.a15.ema99, sig.a1h.ema25));
+    var slMajor = isLong
+      ? "Dynamic Support Major EMA99 30M / EMA99 1H: " + fmtP(Math.min(sig.a30.ema99, sig.a1h.ema99)) + " – " + fmtP(Math.max(sig.a30.ema99, sig.a1h.ema99))
+      : "Dynamic Resistance Major EMA99 30M / EMA99 1H: " + fmtP(Math.min(sig.a30.ema99, sig.a1h.ema99)) + " – " + fmtP(Math.max(sig.a30.ema99, sig.a1h.ema99));
+    var slMath = fmtP(sig.slCalcBase) + (isLong ? " - (" : " + (") + sig.prof.label + ") ≈ " + fmtP(sig.slCalcFormula);
+
+    var slAdv1 = isLong
+      ? "Berada aman di bawah seluruh bentengan Bullish Stack pada keempat timeframe, termasuk dasar EMA99 1H (" + fmtP(sig.a1h.ema99) + ") dan garis support horizontal chart TF 5M (" + fmtP(sig.a5.localLow36) + ")."
+      : "Berada aman di atas seluruh bentengan Bearish Stack pada keempat timeframe, termasuk puncak EMA99 1H (" + fmtP(sig.a1h.ema99) + ") dan garis resistensi horizontal chart TF 5M (" + fmtP(sig.a5.localHigh36) + ").";
+    var slAdv2 = isLong
+      ? "Terproteksi penuh dari potensi fake-wick liquidity sweep di bawah kluster EMA 1H."
+      : "Terproteksi penuh dari potensi fake-wick liquidity sweep di atas kluster EMA 1H.";
+    var slAdv3 = isLong
+      ? "Menjaga validitas struktur higher low kenaikan dari " + fmtP(sig.l24) + " tetap utuh."
+      : "Menjaga validitas struktur lower high penurunan dari " + fmtP(sig.h24) + " tetap utuh.";
+
+    var tp1Desc = isLong
+      ? "Target pengujian awal menembus puncak High 24 jam (" + fmtP(sig.h24) + ") menuju garis resistensi horizontal chart TF 15M (" + fmtP(sig.a15.localHigh36) + ")."
+      : "Target pengujian awal menembus dasar Low 24 jam (" + fmtP(sig.l24) + ") menuju garis support horizontal chart TF 15M (" + fmtP(sig.a15.localLow36) + ").";
+    var tp2Desc = isLong
+      ? "Target kenaikan lanjutan (breakout continuation) mengejar garis resistensi horizontal chart TF 30M (" + fmtP(sig.a30.localHigh54) + ") dan ekstensi 1H (" + fmtP(sig.a1h.localHigh36) + ")."
+      : "Target penurunan lanjutan (breakdown continuation) mengejar garis support horizontal chart TF 30M (" + fmtP(sig.a30.localLow54) + ") dan ekstensi 1H (" + fmtP(sig.a1h.localLow36) + ").";
+
+    var val1 = isLong
+      ? "4-TF Bullish EMA Stack → Susunan naik utuh Harga > EMA7 > EMA25 > EMA99 pada 5M, 15M, 30M, dan 1H"
+      : "4-TF Bearish EMA Stack → Susunan turun utuh Harga < EMA7 < EMA25 < EMA99 pada 5M, 15M, 30M, dan 1H";
+    var val2 = isLong
+      ? "Universal 4-TF OBV Accumulation → OBV berada di atas EMA10 secara serempak pada seluruh timeframe (" + fmtK(sig.a1h.obv.obv) + " vs " + fmtK(sig.a1h.obv.ema10) + " di 1H)"
+      : "Universal 4-TF OBV Distribution → OBV berada di bawah EMA10 secara serempak pada seluruh timeframe (" + fmtK(sig.a1h.obv.obv) + " vs " + fmtK(sig.a1h.obv.ema10) + " di 1H)";
+    var val3 = (isLong ? "Bullish RSI Domain" : "Bearish RSI Domain") + " & Volume Contraction → RSI 30M dan 1H terkunci di " + (isLong ? "atas 50" : "bawah 50") + " dengan volume terukur pada keempat TF";
+    var val4 = isLong
+      ? "Pattern Breakout → LTF Pullback to EMA Cluster & High 24H (" + fmtP(sig.h24) + ") Breakout Continuation"
+      : "Pattern Rejection → LTF Pullback to EMA Cluster & Low 24H (" + fmtP(sig.l24) + ") Breakdown Continuation";
+
+    var expiryLine = isLong
+      ? "Jika dalam 4 candle 5M harga mampu menembus dan close bertahan di bawah " + fmtP(sig.expiryPrice) + " (di bawah EMA99 15M " + fmtP(sig.a15.ema99) + " dan EMA25 1H " + fmtP(sig.a1h.ema25) + "),"
+      : "Jika dalam 4 candle 5M harga mampu menembus dan close bertahan di atas " + fmtP(sig.expiryPrice) + " (di atas EMA99 15M " + fmtP(sig.a15.ema99) + " dan EMA25 1H " + fmtP(sig.a1h.ema25) + "),";
+
+    return {
+      isLong: isLong,
+      biasHeadline: biasHeadline,
+      reason1: reason1,
+      reason2: reason2,
+      reason3: reason3,
+      entryWhy1: entryWhy1,
+      entryWhy2: entryWhy2,
+      slHeader: slHeader,
+      slCluster1: slCluster1,
+      slCluster2: slCluster2,
+      slMajor: slMajor,
+      slMath: slMath,
+      slAdv1: slAdv1,
+      slAdv2: slAdv2,
+      slAdv3: slAdv3,
+      tp1Desc: tp1Desc,
+      tp2Desc: tp2Desc,
+      val1: val1,
+      val2: val2,
+      val3: val3,
+      val4: val4,
+      expiryLine: expiryLine
+    };
+  }
+
+  function renderMuakPanel(sig) {
+    var panel = document.getElementById("signalOutputPanel");
+    if (!panel) return;
+    panel.classList.remove("hidden", "border-green", "border-amber", "border-red");
+
+    var tier = sig.confidence >= 80 ? "green" : (sig.confidence >= 60 ? "amber" : "red");
+    var tierLbl = sig.confidence >= 80 ? "SANGAT KUAT" : (sig.confidence >= 60 ? "SELEKTIF" : "ZONA KETAT");
+    panel.classList.add("border-" + tier);
+
+    var d = buildMuakVerbatimLines(sig);
+    var entryLabel = d.isLong ? "Entry Long" : "Entry Short";
+
+    panel.innerHTML = [
+      '<div class="sig-head">',
+      '  <div>',
+      '    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">',
+      '      <span class="sig-title">🧠 MASTER CALL MUAK ULTIMATE – ' + sig.sym + '</span>',
+      '      <span class="conf-badge ' + tier + ' mono">🎯 KEYAKINAN SINYAL: ' + sig.confidence + '% • ' + tierLbl + '</span>',
+      '    </div>',
+      '    <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Mode: <strong>ONE ENTRY</strong></div>',
+      '    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;"><span id="muakLiveCountdown" class="mono" style="color:var(--amber);font-weight:800;">⏱ Valid 90:00</span> • Auto-Profile SL (Anti-Jarum ' + sig.prof.assetClass + ' Buffer) • Real Market Structure</div>',
+      '    <div style="font-size:11px;font-weight:700;color:var(--text);margin-top:2px;">TF digunakan: 5M – 15M – 30M – 1H</div>',
+      '  </div>',
+      '  <div class="flex-row">',
+      '    <button class="btn btn-dark" onclick="copyMuakText()">📋 Salin Sinyal MUAK</button>',
+      '    <button class="btn" onclick="hideSignalPanel()">✕ Tutup</button>',
+      '  </div>',
+      '</div>',
+
+      '<div class="muak-report-wrap">',
+      '  <div class="muak-sec ' + (d.isLong ? "long" : "short") + '">',
+      '    <div class="muak-sec-title">BIAS</div>',
+      '    <div style="font-weight:900;font-size:13px;color:' + (d.isLong ? "var(--green)" : "var(--red)") + ';margin-bottom:5px;">' + d.biasHeadline + '</div>',
+      '    <div style="font-weight:800;">Alasan kuat:</div>',
+      '    <ul>',
+      '      <li>' + d.reason1 + '</li>',
+      '      <li>' + d.reason2 + '</li>',
+      '      <li>' + d.reason3 + '</li>',
+      '    </ul>',
+      '  </div>',
+
+      '  <div class="muak-cols">',
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">ONE ENTRY</div>',
+      '      <div style="font-weight:900;font-size:13px;color:var(--primary);margin-bottom:4px;">📌 ' + entryLabel + ': <span class="mono">' + fmtP(sig.entryPrice) + '</span></div>',
+      '      <div style="font-weight:800;">Kenapa?</div>',
+      '      <ul>',
+      '        <li>' + d.entryWhy1 + '</li>',
+      '        <li>' + d.entryWhy2 + '</li>',
+      '      </ul>',
+      '    </div>',
+
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">SL – AUTO-PROFILE MUAK (' + sig.coinShort + ' = ' + sig.prof.assetClass + ')</div>',
+      '      <div style="font-weight:800;">' + d.slHeader + '</div>',
+      '      <ul>',
+      '        <li>' + d.slCluster1 + '</li>',
+      '        <li>' + d.slCluster2 + '</li>',
+      '        <li>' + d.slMajor + '</li>',
+      '        <li>Buffer volatilitas Anti-Stop Hunt: <strong>~' + sig.prof.label + '</strong></li>',
+      '      </ul>',
+      '      <div style="margin-top:6px;font-weight:800;">Perhitungan:</div>',
+      '      <div class="mono" style="font-size:11px;color:var(--text-muted);">' + d.slMath + '</div>',
+      '      <div style="font-weight:900;font-size:13px;color:var(--red);margin:4px 0;">📌 SL MUAK Ultimate: <span class="mono">' + fmtP(sig.slPrice) + '</span></div>',
+      '      <div style="font-weight:800;">Kelebihan:</div>',
+      '      <ul class="muak-check-list">',
+      '        <li>✔ ' + d.slAdv1 + '</li>',
+      '        <li>✔ ' + d.slAdv2 + '</li>',
+      '        <li>✔ ' + d.slAdv3 + '</li>',
+      '      </ul>',
+      '    </div>',
+      '  </div>',
+
+      '  <div class="muak-cols">',
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">TAKE PROFIT</div>',
+      '      <div style="margin-bottom:6px;">',
+      '        <div style="font-weight:900;color:var(--green);">📌 TP1: <span class="mono">' + fmtP(sig.tp1Price) + '</span></div>',
+      '        <div>' + d.tp1Desc + '</div>',
+      '      </div>',
+      '      <div>',
+      '        <div style="font-weight:900;color:var(--green);">📌 TP FINAL: <span class="mono">' + fmtP(sig.tpFinalPrice) + '</span></div>',
+      '        <div>' + d.tp2Desc + '</div>',
+      '      </div>',
+      '    </div>',
+
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">RISK–REWARD</div>',
+      '      <ul>',
+      '        <li>Risk: <strong class="mono">~' + fmtPtsDiff(sig.riskPts) + ' point</strong> (' + fmtP(sig.entryPrice) + ' ke ' + fmtP(sig.slPrice) + ')</li>',
+      '        <li>Reward (ke TP FINAL): <strong class="mono">~' + fmtPtsDiff(sig.rewardFinalPts) + ' point</strong> (' + fmtP(sig.entryPrice) + ' ke ' + fmtP(sig.tpFinalPrice) + ') | Rasio ke TP1: <strong class="mono">~' + fmtPtsDiff(sig.rewardTp1Pts) + ' point</strong> (' + fmtP(sig.entryPrice) + ' ke ' + fmtP(sig.tp1Price) + ')</li>',
+      '      </ul>',
+      '      <div style="margin-top:6px;font-weight:800;color:var(--primary);">RR Target Utama ≈ 1 : ' + sig.rrRatio + ' (Ambil TP1 / lepas porsi tambahan di ' + fmtP(sig.tp1Price) + ' &amp; langsung geser SL porsi tambahan ke BEP begitu TP1 tersentuh)</div>',
+      '    </div>',
+      '  </div>',
+
+      '  <div class="muak-cols">',
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">VALIDASI MUAK ULTIMATE</div>',
+      '      <ul class="muak-check-list">',
+      '        <li>✔ ' + d.val1 + '</li>',
+      '        <li>✔ ' + d.val2 + '</li>',
+      '        <li>✔ ' + d.val3 + '</li>',
+      '        <li>✔ ' + d.val4 + '</li>',
+      '      </ul>',
+      '    </div>',
+
+      '    <div class="muak-sec">',
+      '      <div class="muak-sec-title">MOMENTUM EXPIRY</div>',
+      '      <div>' + d.expiryLine + '</div>',
+      '      <div style="font-weight:900;color:#b45309;margin-top:4px;">➡ Sinyal hangus (cancel bias).</div>',
+      '    </div>',
+      '  </div>',
+      '</div>',
+
+      '<div class="final-bar">',
+      '  <div>',
+      '    <div style="font-size:11px;color:#fde047;font-weight:900;">🚀 FINAL SIGNAL — ' + sig.sym + ' (MUAK ULTIMATE)</div>',
+      '    <div class="flex-row mono" style="margin-top:6px;">',
+      '      <span class="lvl-tag" style="color:' + (d.isLong ? "#34d399" : "#f87171") + ';font-weight:900;">' + sig.bias + ' ' + fmtP(sig.entryPrice) + '</span>',
+      '      <span class="lvl-tag">SL <strong>' + fmtP(sig.slPrice) + '</strong></span>',
+      '      <span class="lvl-tag">TP1 <strong style="color:#34d399;">' + fmtP(sig.tp1Price) + '</strong></span>',
+      '      <span class="lvl-tag">TP FINAL <strong style="color:#34d399;">' + fmtP(sig.tpFinalPrice) + '</strong></span>',
+      '      <span class="lvl-tag" style="color:#fde047;">⏱ Valid 90 menit</span>',
+      '    </div>',
+      '  </div>',
+      '  <button class="btn btn-amber" onclick="loadSignalToCekkan()">📊 Evaluasi Posisi Ini</button>',
+      '</div>'
+    ].join("");
+  }
+
+  window.hideSignalPanel = function() {
+    var panel = document.getElementById("signalOutputPanel");
+    if (panel) panel.classList.add("hidden");
+  };
+
+  window.handleGaskanClick = function() {
+    executeFuturesMuakUltimate();
+  };
+
+  window.copyMuakText = function() {
+    var sig = app.lastMuak;
+    if (!sig) return;
+    var d = buildMuakVerbatimLines(sig);
+    var entryLabel = d.isLong ? "Entry Long" : "Entry Short";
+
+    var msg = [
+      "🧠 MASTER CALL MUAK ULTIMATE – " + sig.sym,
+      "Mode: ONE ENTRY",
+      "⏱ Valid 90 menit • Auto-Profile SL (Anti-Jarum " + sig.prof.assetClass + " Buffer) • Real Market Structure",
+      "TF digunakan: 5M – 15M – 30M – 1H",
+      "BIAS",
+      d.biasHeadline,
+      "Alasan kuat:",
+      " * " + d.reason1,
+      " * " + d.reason2,
+      " * " + d.reason3,
+      "ONE ENTRY",
+      "📌 " + entryLabel + ": " + fmtP(sig.entryPrice),
+      "Kenapa?",
+      " * " + d.entryWhy1,
+      " * " + d.entryWhy2,
+      "SL – AUTO-PROFILE MUAK (" + sig.coinShort + " = " + sig.prof.assetClass + ")",
+      d.slHeader,
+      " * " + d.slCluster1,
+      " * " + d.slCluster2,
+      " * " + d.slMajor,
+      " * Buffer volatilitas Anti-Stop Hunt: ~" + sig.prof.label,
+      "Perhitungan:",
+      d.slMath,
+      "📌 SL MUAK Ultimate: " + fmtP(sig.slPrice),
+      "Kelebihan:",
+      "✔ " + d.slAdv1,
+      "✔ " + d.slAdv2,
+      "✔ " + d.slAdv3,
+      "TAKE PROFIT",
+      "📌 TP1: " + fmtP(sig.tp1Price),
+      d.tp1Desc,
+      "📌 TP FINAL: " + fmtP(sig.tpFinalPrice),
+      d.tp2Desc,
+      "RISK–REWARD",
+      " * Risk: ~" + fmtPtsDiff(sig.riskPts) + " point (" + fmtP(sig.entryPrice) + " ke " + fmtP(sig.slPrice) + ")",
+      " * Reward (ke TP FINAL): ~" + fmtPtsDiff(sig.rewardFinalPts) + " point (" + fmtP(sig.entryPrice) + " ke " + fmtP(sig.tpFinalPrice) + ") | Rasio ke TP1: ~" + fmtPtsDiff(sig.rewardTp1Pts) + " point (" + fmtP(sig.entryPrice) + " ke " + fmtP(sig.tp1Price) + ")",
+      "RR Target Utama ≈ 1 : " + sig.rrRatio + " (Ambil TP1 / lepas porsi tambahan di " + fmtP(sig.tp1Price) + " & langsung geser SL porsi tambahan ke BEP begitu TP1 tersentuh)",
+      "VALIDASI MUAK ULTIMATE",
+      "✔ " + d.val1,
+      "✔ " + d.val2,
+      "✔ " + d.val3,
+      "✔ " + d.val4,
+      "MOMENTUM EXPIRY",
+      d.expiryLine,
+      "➡ Sinyal hangus (cancel bias).",
+      "🚀 FINAL SIGNAL — " + sig.sym + " (MUAK ULTIMATE)",
+      sig.bias + " " + fmtP(sig.entryPrice),
+      "SL " + fmtP(sig.slPrice),
+      "TP1 " + fmtP(sig.tp1Price),
+      "TP FINAL " + fmtP(sig.tpFinalPrice),
+      "⏱ Valid 90 menit"
+    ].join("\n");
+    copyTextSafe(msg, "Sinyal MUAK ULTIMATE disalin!");
+  };
+
+  // =========================================================================
+  // 6. HIGH-DPI CANVAS CHARTS & 4-BOX MULTI-FACTOR FOOTER (GRID 2x2 UTUH)
+  // =========================================================================
+  function renderAllCharts() {
+    var matrix = document.getElementById("chartsMatrix");
+    if (!matrix) return;
+
+    var cards = [];
+    if (app.mode === "futures") {
+      matrix.classList.remove("cols-3");
+      var s = app.futCoin;
+      cards = [
+        { sym: s, tf: "5m", title: "5 Menit" },
+        { sym: s, tf: "15m", title: "15 Menit" },
+        { sym: s, tf: "30m", title: "30 Menit" },
+        { sym: s, tf: "1h", title: "1 Jam" }
+      ];
+    } else {
+      if (app.udView === "per_time") {
+        matrix.classList.add("cols-3");
+        var dur = app.udDur;
+        cards = CORE_3.map(function(c) {
+          return { sym: c, tf: dur, title: "Sesi " + dur.toUpperCase() };
+        });
+      } else {
+        matrix.classList.remove("cols-3");
+        var uc = app.udCoin;
+        cards = [
+          { sym: uc, tf: "5m", title: "Opsi 5 Menit" },
+          { sym: uc, tf: "15m", title: "Opsi 15 Menit" },
+          { sym: uc, tf: "1h", title: "Opsi 1 Jam" },
+          { sym: uc, tf: "1d", title: "Opsi 1 Hari" }
+        ];
+      }
+    }
+
+    matrix.innerHTML = cards.map(function(item, idx) {
+      var arr = app.klines[item.sym + "_" + item.tf] || [];
+      var st = analyzeCandles(arr);
+      var ft = st.footer;
+      var icon = ft.regime === "BULLISH" ? "▲" : (ft.regime === "BEARISH" ? "▼" : "◆");
+
+      return [
+        '<div class="chart-box">',
+        '  <div class="chart-header">',
+        '    <div style="display:flex;align-items:center;gap:6px;">',
+        '      <span class="tf-pill mono">' + item.sym.replace("USDT", "") + '</span>',
+        '      <strong>' + item.title + '</strong>',
+        '    </div>',
+        '    <div class="ind-strip mono">',
+        '      <span style="color:#d97706;">E7:' + fmtP(st.ema7) + '</span>',
+        '      <span style="color:#2563eb;">E25:' + fmtP(st.ema25) + '</span>',
+        '      <span style="color:#7c3aed;">E99:' + fmtP(st.ema99) + '</span>',
+        '      <span style="color:#475569;">ADX:' + st.adx14.toFixed(0) + '</span>',
+        '      <span style="color:#0f172a;">RSI6:' + st.rsi6.toFixed(1) + '</span>',
+        '    </div>',
+        '  </div>',
+        '  <div class="canvas-holder">',
+        '    <canvas id="cvChart_' + idx + '" class="kline-cv"></canvas>',
+        '  </div>',
+        '  <div class="analysis-footer">',
+        '    <div class="analysis-bar">',
+        '      <span class="regime-badge ' + ft.cls + '">' + icon + ' ' + ft.regime + ' (' + item.title + ')</span>',
+        '      <span class="score-tag mono">Konfluensi 5-Faktor: ' + ft.bullPts + ' Bull / ' + ft.bearPts + ' Bear</span>',
+        '    </div>',
+        '    <div class="factors-2x2 mono">',
+        '      <div class="f-card">',
+        '        <div class="f-title">1. Struktur EMA (7 / 25 / 99)</div>',
+        '        <div class="f-body">' + ft.emaTxt + '</div>',
+        '      </div>',
+        '      <div class="f-card">',
+        '        <div class="f-title">2. Arus Modal OBV vs EMA(10)</div>',
+        '        <div class="f-body" style="color:' + (st.obv.bullish ? "var(--green)" : "var(--red)") + ';">' + ft.obvTxt + '</div>',
+        '      </div>',
+        '      <div class="f-card">',
+        '        <div class="f-title">3. Momentum RSI(6) &amp; ADX(14)</div>',
+        '        <div class="f-body">' + ft.momTxt + '</div>',
+        '      </div>',
+        '      <div class="f-card">',
+        '        <div class="f-title">4. Volume vs MA(5) &amp; Skor</div>',
+        '        <div class="f-body">' + ft.volTxt + '</div>',
+        '      </div>',
+        '    </div>',
+        '  </div>',
+        '</div>'
+      ].join("");
+    }).join("");
+
+    cards.forEach(function(item, idx) {
+      var cv = document.getElementById("cvChart_" + idx);
+      var arr = app.klines[item.sym + "_" + item.tf] || [];
+      var lines = [];
+      if (app.mode === "futures") {
+        lines = app.overlayLines;
+      } else if (arr.length > 0) {
+        var sMsChart = getClosedBoundaryMs(item.tf, Date.now());
+        var stChart = app.udStatsCache[item.sym + "_" + item.tf + "_" + sMsChart];
+        var openSesi = (stChart && stChart.activeCandles && stChart.activeCandles.length > 0)
+          ? stChart.activeCandles[0].open
+          : arr[arr.length - 1].open;
+        lines = [{ label: item.tf === "1d" ? "OPEN 23:00 WIB" : "OPEN SESI", price: openSesi, color: "#0284c7", dash: [4, 3] }];
+      }
+      paintCanvas(cv, arr, lines, item.tf);
+    });
+  }
+
+  function fmtWibAxis(ms, tf) {
+    var d = new Date(ms + 7 * 3600000);
+    var hh = String(d.getUTCHours()).padStart(2, "0");
+    var mm = String(d.getUTCMinutes()).padStart(2, "0");
+    if (tf === "1d") {
+      return String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0");
+    }
+    return hh + ":" + mm;
+  }
+
+  function paintCanvas(canvas, candles, lines, tf) {
+    if (!canvas) return;
+    var box = canvas.parentElement.getBoundingClientRect();
+    var dpr = Math.max(window.devicePixelRatio || 1, 2);
+    var w = Math.max(250, Math.floor(box.width));
+    var h = Math.max(200, Math.floor(box.height));
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    if (!candles || candles.length < 5) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("Memuat candlestick real-time...", 16, h / 2);
+      return;
+    }
+
+    var vis = candles.slice(-72);
+    var st = analyzeCandles(candles);
+    var e7 = st.ema7Arr.slice(-vis.length);
+    var e25 = st.ema25Arr.slice(-vis.length);
+    var e99 = st.ema99Arr.slice(-vis.length);
+
+    var minP = Infinity, maxP = -Infinity, maxV = 0;
+    vis.forEach(function(c, i) {
+      minP = Math.min(minP, c.low, e7[i] || c.low, e25[i] || c.low, e99[i] || c.low);
+      maxP = Math.max(maxP, c.high, e7[i] || c.high, e25[i] || c.high, e99[i] || c.high);
+      if (c.volume > maxV) maxV = c.volume;
+    });
+
+    if (Array.isArray(lines)) {
+      lines.forEach(function(l) {
+        var cur = vis[vis.length - 1].close;
+        if (l.price && Math.abs(l.price - cur) / cur < 0.08) {
+          minP = Math.min(minP, l.price);
+          maxP = Math.max(maxP, l.price);
+        }
+      });
+    }
+
+    var pTop = 12, pBot = 40, pLeft = 8, pRight = 70;
+    var plotW = w - pLeft - pRight;
+    var plotH = h - pTop - pBot;
+    var diff = (maxP - minP) || 1;
+    minP -= diff * 0.04;
+    maxP += diff * 0.04;
+    var span = maxP - minP;
+
+    var toY = function(price) { return pTop + ((maxP - price) / span) * plotH; };
+    var stepX = plotW / vis.length;
+
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#64748b";
+    ctx.font = "10px ui-monospace, monospace";
+    for (var g = 0; g <= 4; g++) {
+      var val = maxP - (span * g) / 4;
+      var y = Math.round(toY(val)) + 0.5;
+      ctx.save();
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pLeft, y);
+      ctx.lineTo(w - pRight, y);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillText(fmtP(val), w - pRight + 5, y + 3);
+    }
+
+    var tStep = Math.max(1, Math.floor(vis.length / 4));
+    for (var t = 0; t < vis.length; t += tStep) {
+      var tx = pLeft + t * stepX + stepX / 2;
+      ctx.fillText(fmtWibAxis(vis[t].time, tf), Math.max(pLeft, tx - 14), h - 4);
+    }
+
+    var vMaxH = 20;
+    vis.forEach(function(c, i) {
+      var vx = pLeft + i * stepX;
+      var vh = maxV > 0 ? (c.volume / maxV) * vMaxH : 0;
+      ctx.fillStyle = c.close >= c.open ? "rgba(22, 163, 74, 0.24)" : "rgba(220, 38, 38, 0.24)";
+      ctx.fillRect(vx + 1, h - 17 - vh, Math.max(1.5, stepX - 2), vh);
+    });
+
+    vis.forEach(function(c, i) {
+      var xc = Math.round(pLeft + i * stepX + stepX / 2) + 0.5;
+      var up = c.close >= c.open;
+      ctx.strokeStyle = up ? "#059669" : "#dc2626";
+      ctx.fillStyle = up ? "#16a34a" : "#ef4444";
+      ctx.lineWidth = 1.2;
+
+      ctx.beginPath();
+      ctx.moveTo(xc, toY(c.high));
+      ctx.lineTo(xc, toY(c.low));
+      ctx.stroke();
+
+      var yo = toY(c.open);
+      var yc = toY(c.close);
+      var bTop = Math.min(yo, yc);
+      var bH = Math.max(1.8, Math.abs(yc - yo));
+      var bW = Math.max(2.0, stepX * 0.62);
+      ctx.fillRect(xc - bW / 2, bTop, bW, bH);
+    });
+
+    var drawCurve = function(arr, col) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      arr.forEach(function(v, i) {
+        var lx = pLeft + i * stepX + stepX / 2;
+        var ly = toY(v);
+        if (i === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+      });
+      ctx.stroke();
+    };
+    drawCurve(e99, "#7c3aed");
+    drawCurve(e25, "#2563eb");
+    drawCurve(e7, "#d97706");
+
+    if (Array.isArray(lines)) {
+      lines.forEach(function(ln) {
+        if (!ln.price || ln.price < minP || ln.price > maxP) return;
+        var ly = Math.round(toY(ln.price)) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = ln.color || "#1d4ed8";
+        ctx.lineWidth = 1.3;
+        if (ln.dash && ln.dash.length) ctx.setLineDash(ln.dash);
+        ctx.beginPath();
+        ctx.moveTo(pLeft, ly);
+        ctx.lineTo(w - pRight, ly);
+        ctx.stroke();
+
+        ctx.fillStyle = ln.color || "#1d4ed8";
+        ctx.font = "bold 8px ui-monospace, monospace";
+        ctx.fillText(ln.label, pLeft + 4, ly - 3);
+        ctx.restore();
+      });
+    }
+
+    var lastP = vis[vis.length - 1].close;
+    var yNow = Math.round(toY(lastP)) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = "#dc2626";
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(pLeft, yNow);
+    ctx.lineTo(w - pRight, yNow);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(w - pRight + 2, yNow - 8, pRight - 4, 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 9px ui-monospace, monospace";
+    ctx.fillText(fmtP(lastP), w - pRight + 5, yNow + 3);
+  }
+
+  // =========================================================================
+  // 7. WIB CLOCK & SESSION COUNTDOWN
+  // =========================================================================
+  function getWibDate() {
+    var now = new Date();
+    var utc = now.getTime() + now.getTimezoneOffset() * 60000;
+    return new Date(utc + 7 * 3600000);
+  }
+
+  function tickClock() {
+    var wib = getWibDate();
+    var hh = String(wib.getHours()).padStart(2, "0");
+    var mm = String(wib.getMinutes()).padStart(2, "0");
+    var ss = String(wib.getSeconds()).padStart(2, "0");
+    var el = document.getElementById("hdrClock");
+    if (el) el.textContent = hh + ":" + mm + ":" + ss + " WIB";
+
+    if (app.muakExpiryMs > 0) {
+      var rem = Math.max(0, app.muakExpiryMs - Date.now());
+      var m = Math.floor(rem / 60000);
+      var s = Math.floor((rem % 60000) / 1000);
+      var mEl = document.getElementById("muakLiveCountdown");
+      if (mEl) {
+        mEl.textContent = rem > 0
+          ? "⏱ Valid " + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0")
+          : "⛔ EXPIRED";
+      }
+    }
+
+    if (app.mode === "updown") updateUpDownBanner();
+  }
+
+  function updateUpDownBanner() {
+    var wib = getWibDate();
+    var min = wib.getMinutes();
+    var sec = wib.getSeconds();
+    var hr = wib.getHours();
+
+    var remSec = 0;
+    var idealTxt = "";
+    var zoneTxt = "🟢 ZONA IDEAL";
+
+    if (app.udDur === "5m") {
+      var mod5 = min % 5;
+      remSec = (4 - mod5) * 60 + (60 - sec);
+    } else if (app.udDur === "15m") {
+      var mod15 = min % 15;
+      remSec = (14 - mod15) * 60 + (60 - sec);
+    } else if (app.udDur === "1h") {
+      remSec = (59 - min) * 60 + (60 - sec);
+    } else {
+      var tgt = new Date(wib);
+      tgt.setHours(23, 0, 0, 0);
+      if (hr >= 23) tgt.setDate(tgt.getDate() + 1);
+      remSec = Math.max(0, Math.floor((tgt - wib) / 1000));
+    }
+    idealTxt = "Standar Minimal: ≥ 60% (60–67% Cukup • ≥ 68% Kuat • < 60% Skip)";
+    zoneTxt = "📊 AUDIT 100 SESI CLOSED";
+
+    var cdEl = document.getElementById("udCountdown");
+    if (cdEl) {
+      var hP = Math.floor(remSec / 3600);
+      var mP = Math.floor((remSec % 3600) / 60);
+      var sP = remSec % 60;
+      cdEl.textContent = hP > 0
+        ? String(hP).padStart(2, "0") + ":" + String(mP).padStart(2, "0") + ":" + String(sP).padStart(2, "0")
+        : String(mP).padStart(2, "0") + ":" + String(sP).padStart(2, "0");
+    }
+
+    var iwEl = document.getElementById("idealWindowTxt");
+    if (iwEl) iwEl.textContent = idealTxt;
+
+    var zEl = document.getElementById("udSafetyZone");
+    if (zEl) zEl.textContent = zoneTxt;
+
+    var headEl = document.getElementById("udStripHeading");
+    if (headEl) {
+      headEl.textContent = app.udView === "per_time"
+        ? "3 KOIN SERENTAK (BTC • ETH • BNB) • SESI " + app.udDur.toUpperCase() + (app.udDur === "1d" ? " (RESET 23:00 WIB)" : "")
+        : app.udCoin + " • PANTAUAN 4 DURASI (5M • 15M • 1H • 1D 23:00 WIB)";
+    }
+
+    var rowEl = document.getElementById("udOpensRow");
+    if (rowEl) {
+      var tf = app.udDur;
+      var sMs = getClosedBoundaryMs(tf, Date.now());
+      rowEl.innerHTML = CORE_3.map(function(sym) {
+        var st = app.udStatsCache[sym + "_" + tf + "_" + sMs];
+        var arr = app.klines[sym + "_" + tf] || [];
+        var op = (st && st.activeCandles && st.activeCandles.length > 0)
+          ? st.activeCandles[0].open
+          : (arr.length > 0 ? arr[arr.length - 1].open : ((app.prices[sym] && app.prices[sym].price) || 0));
+        var acTxt = st ? " [" + st.acuanLabel + " • " + st.bestWinrate.toFixed(0) + "%]" : "";
+        return "<span>Open " + sym.replace("USDT", "") + ": <strong>" + fmtP(op) + "</strong><span style='color:#fde047;font-size:11px;'>" + acTxt + "</span></span>";
+      }).join("");
+    }
+
+    // Re-render auto-lock board every second for countdown & instant unlock when acuan minute/hour closes
+    renderUdAutoLockBoard();
+    if (sec === 1 || sec === 3) {
+      // Refresh active session sub-candles so closed minute/hour prices populate immediately
+      var nowM = Date.now();
+      var symsToCheck = app.udView === "per_time" ? CORE_3 : [app.udCoin];
+      var dursToCheck = app.udView === "per_time" ? [app.udDur] : ["5m", "15m", "1h", "1d"];
+      symsToCheck.forEach(function(s) {
+        dursToCheck.forEach(function(d) {
+          var bMs = getClosedBoundaryMs(d, nowM);
+          var cKey = s + "_" + d + "_" + bMs;
+          if (!app.udStatsCache[cKey]) {
+            refreshUdStatisticalEngine(false);
+          } else {
+            var subInt = d === "1d" ? "1h" : "1m";
+            var stepsPer = d === "5m" ? 5 : (d === "15m" ? 15 : (d === "1h" ? 60 : 24));
+            apiGet("/klines?symbol=" + s + "&interval=" + subInt + "&startTime=" + bMs + "&limit=" + (stepsPer + 2))
+              .then(function(rAct) {
+                if (Array.isArray(rAct) && app.udStatsCache[cKey]) {
+                  app.udStatsCache[cKey].activeCandles = rAct.map(function(r) {
+                    return {
+                      openTime: Number(r[0]),
+                      open: parseFloat(r[1]),
+                      close: parseFloat(r[4]),
+                      closeTime: Number(r[6])
+                    };
+                  });
+                  renderUdAutoLockBoard();
+                }
+              }).catch(function() {});
+          }
+        });
+      });
+    }
+  }
+
+  // =========================================================================
+  // 8. UI CONTROLS, WATCHLIST, MODALS & CLIPBOARD
+  // =========================================================================
+  function renderCoinChips() {
+    var box = document.getElementById("coinChipsList");
+    if (!box) return;
+    var list = app.mode === "futures" ? app.watchlist : CORE_3;
+    var active = app.mode === "futures" ? app.futCoin : app.udCoin;
+
+    box.innerHTML = list.map(function(sym) {
+      var isAct = sym === active;
+      var levTag = app.mode === "futures" ? '<span class="lev-pill mono">' + getLev(sym) + 'x</span>' : '';
+      var delTag = (app.mode === "futures" && app.watchlist.length > 1)
+        ? '<span class="del-coin" onclick="event.stopPropagation();removeCoin(\'' + sym + '\')">×</span>'
+        : '';
+      return '<button class="chip-btn ' + (isAct ? "active" : "") + '" onclick="pickCoin(\'' + sym + '\')">' + sym + levTag + delTag + '</button>';
+    }).join("");
+
+    var levBadge = document.getElementById("levInfoBadge");
+    if (levBadge) levBadge.textContent = "Max Leverage " + app.futCoin + ": " + getLev(app.futCoin) + "x";
+  }
+
+  window.switchMode = function(mode) {
+    app.mode = mode;
+    document.getElementById("tabUpDown").classList.toggle("active", mode === "updown");
+    document.getElementById("tabFutures").classList.toggle("active", mode === "futures");
+
+    document.getElementById("udControlsBar").classList.toggle("hidden", mode !== "updown");
+    document.getElementById("udSessionStrip").classList.toggle("hidden", mode !== "updown");
+    document.getElementById("udAutoLockBoard").classList.toggle("hidden", mode !== "updown");
+    document.getElementById("idealWindowPill").classList.toggle("hidden", mode !== "updown");
+
+    var showCoins = mode === "futures" || (mode === "updown" && app.udView === "per_coin");
+    document.getElementById("coinSelectorBar").classList.toggle("hidden", !showCoins);
+    document.getElementById("addCoinGroup").classList.toggle("hidden", mode !== "futures");
+    document.getElementById("btnGaskanMain").classList.toggle("hidden", mode !== "futures");
+    document.getElementById("btnRecalcStat").classList.toggle("hidden", mode !== "updown");
+    document.getElementById("btnCekkan").classList.toggle("hidden", mode !== "futures");
+    document.getElementById("levInfoBadge").classList.toggle("hidden", mode !== "futures");
+
+    var gb = document.getElementById("gaskanBadge");
+    if (gb) gb.textContent = "MUAK ULTIMATE";
+
+    window.hideSignalPanel();
+    renderCoinChips();
+    updateTopTicker();
+    refreshAllVisibleKlines();
+    if (mode === "updown") refreshUdStatisticalEngine(false);
+  };
+
+  window.selectUdDur = function(dur) {
+    app.udDur = dur;
+    document.querySelectorAll("#udDurGroup .chip-btn").forEach(function(b) {
+      b.classList.toggle("active", b.getAttribute("data-dur") === dur);
+    });
+    updateUpDownBanner();
+    refreshAllVisibleKlines();
+    refreshUdStatisticalEngine(false);
+  };
+
+  window.selectUdView = function(view) {
+    app.udView = view;
+    document.getElementById("btnUdPerTime").classList.toggle("active", view === "per_time");
+    document.getElementById("btnUdPerCoin").classList.toggle("active", view === "per_coin");
+    document.getElementById("coinSelectorBar").classList.toggle("hidden", view === "per_time");
+    document.getElementById("addCoinGroup").classList.add("hidden");
+
+    renderCoinChips();
+    refreshAllVisibleKlines();
+    refreshUdStatisticalEngine(false);
+  };
+
+  window.pickCoin = function(sym) {
+    if (app.mode === "futures") app.futCoin = sym;
+    else app.udCoin = sym;
+    app.overlayLines = [];
+    renderCoinChips();
+    updateTopTicker();
+    syncPrices1s();
+    refreshAllVisibleKlines();
+    if (app.mode === "updown") refreshUdStatisticalEngine(false);
+  };
+
+  window.addCoinToWatchlist = function() {
+    var inp = document.getElementById("customCoinInput");
+    if (!inp) return;
+    var val = inp.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!val) return;
+    if (val.slice(-4) !== "USDT") val += "USDT";
+    if (app.watchlist.indexOf(val) === -1) {
+      app.watchlist.push(val);
+      writeStore("hc24_watchlist", app.watchlist);
+    }
+    inp.value = "";
+    window.pickCoin(val);
+    toast(val + " ditambahkan ke Watchlist!");
+  };
+
+  window.removeCoin = function(sym) {
+    if (app.watchlist.length <= 1) return;
+    app.watchlist = app.watchlist.filter(function(c) { return c !== sym; });
+    writeStore("hc24_watchlist", app.watchlist);
+    if (app.futCoin === sym) app.futCoin = app.watchlist[0];
+    renderCoinChips();
+    refreshAllVisibleKlines();
+  };
+
+  window.clearOverlayLines = function() {
+    app.overlayLines = [];
+    renderAllCharts();
+    toast("Garis overlay pada chart dibersihkan.");
+  };
+
+  function copyTextSafe(text, okMsg) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      toast(okMsg);
+    } catch (e) {
+      toast("Gagal menyalin.");
+    }
+    document.body.removeChild(ta);
+  }
+
+  window.copyLiveSnapshot = function() {
+    var sym = app.mode === "futures" ? app.futCoin : app.udCoin;
+    var price = (app.prices[sym] && app.prices[sym].price) || 0;
+    var c5 = analyzeCandles(app.klines[sym + "_5m"] || []);
+    var c15 = analyzeCandles(app.klines[sym + "_15m"] || []);
+    var c1h = analyzeCandles(app.klines[sym + "_1h"] || []);
+    var txt = [
+      "📊 HARCRIPT v2.6 SNAPSHOT (172-CANDLE) — " + sym,
+      "Harga Live: " + fmtP(price),
+      "5M: Close " + fmtP(c5.close) + " | E7 " + fmtP(c5.ema7) + " | E25 " + fmtP(c5.ema25) + " | E99 " + fmtP(c5.ema99) + " | RSI6 " + c5.rsi6.toFixed(1),
+      "15M: Close " + fmtP(c15.close) + " | E7 " + fmtP(c15.ema7) + " | E25 " + fmtP(c15.ema25) + " | ADX " + c15.adx14.toFixed(1),
+      "1H: Close " + fmtP(c1h.close) + " | E7 " + fmtP(c1h.ema7) + " | E99 " + fmtP(c1h.ema99)
+    ].join("\n");
+    copyTextSafe(txt, "Data live multi-TF disalin!");
+  };
+
+  window.openCekkanModal = function() {
+    var sym = app.futCoin;
+    var price = (app.prices[sym] && app.prices[sym].price) || 0;
+    document.getElementById("cLev").value = getLev(sym);
+    if (!document.getElementById("cEntry").value && price) {
+      document.getElementById("cEntry").value = price;
+      document.getElementById("cTp").value = (price * 1.012).toFixed(2);
+      document.getElementById("cSl").value = (price * 0.992).toFixed(2);
+    }
+    window.computePnL();
+    document.getElementById("cekkanModal").classList.add("open");
+  };
+
+  window.loadSignalToCekkan = function() {
+    var s = app.lastMuak;
+    if (!s) return;
+    document.getElementById("cSide").value = s.bias;
+    document.getElementById("cLev").value = getLev(s.sym);
+    document.getElementById("cEntry").value = s.entryPrice.toFixed(4);
+    document.getElementById("cTp").value = s.tpFinalPrice.toFixed(4);
+    document.getElementById("cSl").value = s.slPrice.toFixed(4);
+    window.computePnL();
+    document.getElementById("cekkanModal").classList.add("open");
+  };
+
+  window.computePnL = function() {
+    var sym = app.futCoin;
+    var liveP = (app.prices[sym] && app.prices[sym].price) || 0;
+    var side = document.getElementById("cSide").value;
+    var margin = parseFloat(document.getElementById("cMargin").value) || 0;
+    var lev = parseFloat(document.getElementById("cLev").value) || 1;
+    var entry = parseFloat(document.getElementById("cEntry").value) || 0;
+    var tp = parseFloat(document.getElementById("cTp").value) || 0;
+    var sl = parseFloat(document.getElementById("cSl").value) || 0;
+    var out = document.getElementById("cResultBox");
+    if (!out || !entry) return;
+
+    var notional = margin * lev;
+    var move = side === "LONG" ? (liveP - entry) / entry : (entry - liveP) / entry;
+    var pnlNow = notional * move;
+    var tpMove = side === "LONG" ? (tp - entry) / entry : (entry - tp) / entry;
+    var slMove = side === "LONG" ? (entry - sl) / entry : (sl - entry) / entry;
+    var liq = side === "LONG" ? entry * (1 - 0.9 / lev) : entry * (1 + 0.9 / lev);
+
+    out.innerHTML = [
+      '<div>Notional Posisi: <strong>$' + notional.toFixed(2) + ' USDT</strong> (' + lev + 'x) • Est. Likuidasi: <strong style="color:var(--red);">' + fmtP(liq) + '</strong></div>',
+      '<div style="margin-top:4px;">Unrealized PnL Live (' + fmtP(liveP) + '): <strong style="color:' + (pnlNow >= 0 ? "var(--green)" : "var(--red)") + ';">' + (pnlNow >= 0 ? "+" : "") + '$' + pnlNow.toFixed(2) + ' USDT (' + (move * lev * 100).toFixed(1) + '% ROE)</strong></div>',
+      '<div style="color:var(--green);margin-top:4px;">Target Profit di TP: <strong>+$' + (notional * tpMove).toFixed(2) + ' USDT</strong> (' + (tpMove * lev * 100).toFixed(1) + '% ROE)</div>',
+      '<div style="color:var(--red);margin-top:4px;">Risiko Maksimal di SL: <strong>-$' + Math.abs(notional * slMove).toFixed(2) + ' USDT</strong> (' + (slMove * lev * 100).toFixed(1) + '% ROE)</div>'
+    ].join("");
+  };
+
+  window.openTradeLogModal = function() {
+    renderLogsUI();
+    document.getElementById("tradeLogModal").classList.add("open");
+  };
+
+  window.saveNewLog = function() {
+    var sym = (document.getElementById("lSym").value.trim().toUpperCase() || (app.mode === "futures" ? app.futCoin : app.udCoin));
+    var dir = document.getElementById("lDir").value;
+    var entry = document.getElementById("lEntry").value.trim() || "-";
+    var res = document.getElementById("lRes").value;
+    var pnl = parseFloat(document.getElementById("lPnl").value) || 0;
+    var time = document.getElementById("hdrClock").textContent;
+    app.logs.unshift({ sym: sym, dir: dir, entry: entry, res: res, pnl: pnl, time: time });
+    writeStore("hc24_logs", app.logs);
+    document.getElementById("lPnl").value = "";
+    renderLogsUI();
+    toast("Catatan trade tersimpan!");
+  };
+
+  window.delLog = function(i) {
+    app.logs.splice(i, 1);
+    writeStore("hc24_logs", app.logs);
+    renderLogsUI();
+  };
+
+  function renderLogsUI() {
+    var badge = document.getElementById("logCounter");
+    if (badge) badge.textContent = app.logs.length;
+    var sum = document.getElementById("logSummaryBox");
+    var list = document.getElementById("logItemsList");
+    if (!list) return;
+
+    var net = app.logs.reduce(function(a, b) { return a + (Number(b.pnl) || 0); }, 0);
+    var wins = app.logs.filter(function(x) { return x.res === "WIN" || x.pnl > 0; }).length;
+    if (sum) {
+      sum.innerHTML = 'Total: <strong>' + app.logs.length + '</strong> • Win: <strong style="color:var(--green);">' + wins + '</strong> • Net PnL: <strong style="color:' + (net >= 0 ? "var(--green)" : "var(--red)") + ';">' + (net >= 0 ? "+" : "") + net.toFixed(2) + ' USDT</strong>';
+    }
+
+    if (app.logs.length === 0) {
+      list.innerHTML = '<div style="color:var(--text-muted);">Belum ada riwayat trade tercatat.</div>';
+      return;
+    }
+    list.innerHTML = app.logs.map(function(it, idx) {
+      return [
+        '<div class="muak-panel mono" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">',
+        '  <span><strong>' + it.sym + '</strong> • ' + it.dir + ' • ' + it.entry + ' • <span style="color:var(--text-muted);">' + it.time + '</span></span>',
+        '  <span style="display:flex;align-items:center;gap:8px;">',
+        '    <strong style="color:' + (it.pnl >= 0 ? "var(--green)" : "var(--red)") + ';">' + it.res + ' (' + (it.pnl >= 0 ? "+" : "") + Number(it.pnl).toFixed(2) + ' USDT)</strong>',
+        '    <button class="btn" style="padding:2px 6px;" onclick="delLog(' + idx + ')">×</button>',
+        '  </span>',
+        '</div>'
+      ].join("");
+    }).join("");
+  }
+
+  window.closeModal = function(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.remove("open");
+  };
+
+  // =========================================================================
+  // 9. BOOTSTRAP
+  // =========================================================================
+  window.addEventListener("load", async function() {
+    renderCoinChips();
+    renderLogsUI();
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    await syncPrices1s();
+    await refreshAllVisibleKlines();
+    await refreshUdStatisticalEngine(false);
+
+    setInterval(syncPrices1s, 1000);
+    setInterval(refreshAllVisibleKlines, 10000);
+    setInterval(function() {
+      if (app.mode === "updown") refreshUdStatisticalEngine(false);
+    }, 15000);
+
+    window.addEventListener("resize", renderAllCharts);
+  });
+})();
+</script>
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function() {});
+  }
+</script>
+</body>
+</html>
