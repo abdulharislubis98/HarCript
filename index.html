@@ -852,7 +852,7 @@
       </div>
 
       <div class="header-status-group">
-        <button class="btn" id="btnGeminiKeyHdr" onclick="openGeminiKeyModal()">🔑 Gemini API</button>
+        <button class="btn hidden" id="btnGeminiKeyHdr" onclick="openGeminiKeyModal()">🔑 Gemini API</button>
         <button class="btn" onclick="openTradeLogModal()">📒 Quick Log <span id="logCounter" class="ver-badge">0</span></button>
 
         <div class="live-ticker-pill">
@@ -1037,24 +1037,32 @@
 
   <!-- MODAL: GEMINI API KEY -->
   <div id="geminiKeyModal" class="modal-mask">
-    <div class="modal-box" style="max-width:480px;">
+    <div class="modal-box" style="max-width:490px;">
       <div class="modal-top">
         <strong style="font-size:15px;">🤖 Koneksi Gemini AI (Mode Futures MUAK ULTIMATE)</strong>
         <button class="btn" onclick="closeModal('geminiKeyModal')">✕ Tutup</button>
       </div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;line-height:1.5;">
-        Tempel Gemini API Key dari <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--primary-bright);font-weight:700;">aistudio.google.com/apikey</a> agar tombol <strong>⚡ GASKAN PnL</strong> di Mode Futures dianalisis langsung oleh otak Gemini AI (sama seperti analisis chart manual).
+        Tempel Gemini API Key dari <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--primary-bright);font-weight:700;">aistudio.google.com/apikey</a> agar tombol <strong>⚡ GASKAN PnL</strong> di Mode Futures dianalisis langsung oleh otak Gemini AI beserta pola 15 candle terakhir lintas 4 timeframe.
       </div>
       <div style="margin-bottom:8px;">
         <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Gemini API Key</label>
         <input id="geminiKeyInput" type="password" class="input-box mono" style="width:100%;margin-top:4px;" placeholder="AIzaSy..." />
       </div>
-      <div style="margin-bottom:12px;">
-        <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Model Gemini AI</label>
-        <select id="geminiModelSelect" class="input-box" style="width:100%;margin-top:4px;">
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat &amp; Presisi)</option>
-          <option value="gemini-2.5-pro">Gemini 2.5 Pro (Analisis Mendalam)</option>
+      <div style="margin-bottom:8px;">
+        <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Pilih Model Gemini AI</label>
+        <select id="geminiModelSelect" class="input-box" style="width:100%;margin-top:4px;" onchange="toggleCustomModelBox()">
+          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Default • Cepat &amp; Akurat)</option>
+          <option value="gemini-4-neon">Gemini 4 Neon (Penalaran Dalam &amp; Cepat)</option>
+          <option value="gemini-4-carbon">Gemini 4 Carbon (Penalaran Terkuat)</option>
+          <option value="gemini-4-argon">Gemini 4 Argon (Frontier Efisien)</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash (Alternatif Cepat)</option>
+          <option value="custom">✏️ Ketik ID Model Custom...</option>
         </select>
+      </div>
+      <div id="customModelWrap" class="hidden" style="margin-bottom:10px;">
+        <label style="font-size:11px;font-weight:700;color:var(--text-muted);">Custom Model ID (contoh: gemini-4-hydrogen)</label>
+        <input id="geminiCustomModelInput" type="text" class="input-box mono" style="width:100%;margin-top:4px;" placeholder="gemini-4-hydrogen" />
       </div>
       <div class="flex-row" style="justify-content:space-between;">
         <button class="btn btn-gaskan" onclick="saveGeminiKeyConfig()">💾 Simpan API Key</button>
@@ -2013,6 +2021,21 @@
 
   var GEMINI_KEY_STORE = "hc26_gemini_api_key";
   var GEMINI_MODEL_STORE = "hc26_gemini_model";
+  var KNOWN_GEMINI_MODELS = [
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-4-argon",
+    "gemini-3.8-flash"
+  ];
+
+  function getActiveGeminiModel() {
+    var saved = (localStorage.getItem(GEMINI_MODEL_STORE) || "").trim();
+    if (!saved || saved === "gemini-2.5-flash" || saved === "gemini-2.5-pro") {
+      return "gemini-4-hydrogen";
+    }
+    return saved;
+  }
 
   function updateGeminiHdrBadge() {
     var btn = document.getElementById("btnGeminiKeyHdr");
@@ -2031,14 +2054,30 @@
     }
   }
 
+  window.toggleCustomModelBox = function() {
+    var sel = document.getElementById("geminiModelSelect");
+    var wrap = document.getElementById("customModelWrap");
+    if (!sel || !wrap) return;
+    wrap.classList.toggle("hidden", sel.value !== "custom");
+  };
+
   window.openGeminiKeyModal = function() {
     var k = (localStorage.getItem(GEMINI_KEY_STORE) || "").trim();
-    var m = localStorage.getItem(GEMINI_MODEL_STORE) || "gemini-2.5-flash";
+    var m = getActiveGeminiModel();
     var inp = document.getElementById("geminiKeyInput");
     var sel = document.getElementById("geminiModelSelect");
+    var cInp = document.getElementById("geminiCustomModelInput");
     var st = document.getElementById("geminiKeyStatusBox");
     if (inp) inp.value = k;
-    if (sel) sel.value = m;
+    if (sel) {
+      if (KNOWN_GEMINI_MODELS.indexOf(m) !== -1) {
+        sel.value = m;
+      } else {
+        sel.value = "custom";
+        if (cInp) cInp.value = m;
+      }
+      window.toggleCustomModelBox();
+    }
     if (st) {
       st.innerHTML = k.length > 10
         ? '<span style="color:var(--green);font-weight:800;">✅ Status: Terhubung ke Gemini AI (' + m + ')</span>'
@@ -2050,8 +2089,12 @@
   window.saveGeminiKeyConfig = function() {
     var inp = document.getElementById("geminiKeyInput");
     var sel = document.getElementById("geminiModelSelect");
+    var cInp = document.getElementById("geminiCustomModelInput");
     var val = inp ? inp.value.trim() : "";
-    var mdl = sel ? sel.value : "gemini-2.5-flash";
+    var mdl = sel ? sel.value : "gemini-4-hydrogen";
+    if (mdl === "custom") {
+      mdl = (cInp && cInp.value.trim()) ? cInp.value.trim() : "gemini-4-hydrogen";
+    }
     if (!val) {
       toast("Masukkan Gemini API Key terlebih dahulu.");
       return;
@@ -2060,7 +2103,7 @@
     localStorage.setItem(GEMINI_MODEL_STORE, mdl);
     updateGeminiHdrBadge();
     window.closeModal("geminiKeyModal");
-    toast("Gemini API Key tersimpan! Tombol GASKAN PnL kini memakai otak Gemini AI.");
+    toast("Tersimpan! Tombol GASKAN PnL memakai model " + mdl);
   };
 
   window.clearGeminiKeyConfig = function() {
@@ -2072,27 +2115,53 @@
     toast("Gemini API Key dihapus.");
   };
 
-  function buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h) {
+  function summarizeCandlePattern15(candles) {
+    if (!candles || candles.length < 5) return "Data candle minim";
+    var tail = candles.slice(-15);
+    var bullCnt = 0, bearCnt = 0, upperWickReject = 0, lowerWickReject = 0;
+    var seq = [];
+    for (var i = 0; i < tail.length; i++) {
+      var c = tail[i];
+      var rng = Math.max(1e-9, c.high - c.low);
+      var body = Math.abs(c.close - c.open);
+      var upWick = c.high - Math.max(c.open, c.close);
+      var dnWick = Math.min(c.open, c.close) - c.low;
+      var isBull = c.close >= c.open;
+      if (isBull) bullCnt++; else bearCnt++;
+      if (upWick / rng >= 0.42) upperWickReject++;
+      if (dnWick / rng >= 0.42) lowerWickReject++;
+      if (i >= tail.length - 6) {
+        var tag = isBull ? "G" : "R";
+        if (upWick / rng >= 0.45) tag += "(WickAtas)";
+        else if (dnWick / rng >= 0.45) tag += "(WickBawah)";
+        else if (body / rng >= 0.68) tag += "(Solid)";
+        seq.push(tag);
+      }
+    }
+    return "15-Candle terakhir: " + bullCnt + " Hijau vs " + bearCnt + " Merah, WickAtas(Rejection)=" + upperWickReject + "x, WickBawah(Support)=" + lowerWickReject + "x, 6-CandleTerakhir=[" + seq.join(" -> ") + "]";
+  }
+
+  function buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h) {
     var distHigh = h24 > 0 ? (((h24 - price) / price) * 100).toFixed(2) : "0.00";
     var distLow = l24 > 0 ? (((price - l24) / price) * 100).toFixed(2) : "0.00";
 
     return [
       "Kamu adalah analis futures kripto profesional spesialis sistem MASTER CALL MUAK ULTIMATE.",
-      "Analisis data pasar live 4 timeframe (5M, 15M, 30M, 1H) berikut secara menyeluruh, kontekstual, dan anti-jebakan pucuk/lembah (persis seperti menganalisis 4 screenshot chart Binance):",
+      "Analisis data pasar live 4 timeframe (5M, 15M, 30M, 1H) beserta struktur pola 15 candle terakhir berikut secara menyeluruh, kontekstual, dan anti-jebakan pucuk/lembah (persis seperti membaca 4 screenshot chart Binance):",
       "",
       "PAIR: " + sym + " (" + prof.assetClass + ", buffer volatilitas acuan: " + prof.label + ")",
       "Harga Live: " + fmtP(price) + " (" + (chgPct >= 0 ? "+" : "") + chgPct.toFixed(2) + "%)",
       "High 24 Jam: " + fmtP(h24) + " (jarak ke puncak High 24H: " + distHigh + "%)",
       "Low 24 Jam: " + fmtP(l24) + " (jarak dari dasar Low 24H: " + distLow + "%)",
       "",
-      "DATA INDIKATOR 4 TIMEFRAME:",
-      "- TF 5M: Close=" + fmtP(a5.close) + ", EMA7=" + fmtP(a5.ema7) + ", EMA25=" + fmtP(a5.ema25) + ", EMA99=" + fmtP(a5.ema99) + ", RSI(6)=" + a5.rsi6.toFixed(2) + ", ADX(14)=" + a5.adx14.toFixed(1) + ", OBV=" + fmtK(a5.obv.obv) + " vs EMA10=" + fmtK(a5.obv.ema10) + ", Vol=" + fmtK(a5.volCur) + " vs MA5=" + fmtK(a5.volMa5) + ", LocalHigh36=" + fmtP(a5.localHigh36) + ", LocalLow36=" + fmtP(a5.localLow36) + ", LocalHigh54=" + fmtP(a5.localHigh54) + ", LocalLow54=" + fmtP(a5.localLow54),
-      "- TF 15M: Close=" + fmtP(a15.close) + ", EMA7=" + fmtP(a15.ema7) + ", EMA25=" + fmtP(a15.ema25) + ", EMA99=" + fmtP(a15.ema99) + ", RSI(6)=" + a15.rsi6.toFixed(2) + ", ADX(14)=" + a15.adx14.toFixed(1) + ", OBV=" + fmtK(a15.obv.obv) + " vs EMA10=" + fmtK(a15.obv.ema10) + ", Vol=" + fmtK(a15.volCur) + " vs MA5=" + fmtK(a15.volMa5) + ", LocalHigh36=" + fmtP(a15.localHigh36) + ", LocalLow36=" + fmtP(a15.localLow36) + ", LocalHigh54=" + fmtP(a15.localHigh54) + ", LocalLow54=" + fmtP(a15.localLow54),
-      "- TF 30M: Close=" + fmtP(a30.close) + ", EMA7=" + fmtP(a30.ema7) + ", EMA25=" + fmtP(a30.ema25) + ", EMA99=" + fmtP(a30.ema99) + ", RSI(6)=" + a30.rsi6.toFixed(2) + ", ADX(14)=" + a30.adx14.toFixed(1) + ", OBV=" + fmtK(a30.obv.obv) + " vs EMA10=" + fmtK(a30.obv.ema10) + ", Vol=" + fmtK(a30.volCur) + " vs MA5=" + fmtK(a30.volMa5) + ", LocalHigh36=" + fmtP(a30.localHigh36) + ", LocalLow36=" + fmtP(a30.localLow36),
-      "- TF 1H: Close=" + fmtP(a1h.close) + ", EMA7=" + fmtP(a1h.ema7) + ", EMA25=" + fmtP(a1h.ema25) + ", EMA99=" + fmtP(a1h.ema99) + ", RSI(6)=" + a1h.rsi6.toFixed(2) + ", ADX(14)=" + a1h.adx14.toFixed(1) + ", OBV=" + fmtK(a1h.obv.obv) + " vs EMA10=" + fmtK(a1h.obv.ema10) + ", Vol=" + fmtK(a1h.volCur) + " vs MA5=" + fmtK(a1h.volMa5) + ", LocalHigh36=" + fmtP(a1h.localHigh36) + ", LocalLow36=" + fmtP(a1h.localLow36),
+      "DATA INDIKATOR & POLA CANDLE 4 TIMEFRAME:",
+      "- TF 5M: Close=" + fmtP(a5.close) + ", EMA7=" + fmtP(a5.ema7) + ", EMA25=" + fmtP(a5.ema25) + ", EMA99=" + fmtP(a5.ema99) + ", RSI(6)=" + a5.rsi6.toFixed(2) + ", ADX(14)=" + a5.adx14.toFixed(1) + ", OBV=" + fmtK(a5.obv.obv) + " vs EMA10=" + fmtK(a5.obv.ema10) + ", Vol=" + fmtK(a5.volCur) + " vs MA5=" + fmtK(a5.volMa5) + ", LocalHigh36=" + fmtP(a5.localHigh36) + ", LocalLow36=" + fmtP(a5.localLow36) + ", LocalHigh54=" + fmtP(a5.localHigh54) + ", LocalLow54=" + fmtP(a5.localLow54) + " | " + p5,
+      "- TF 15M: Close=" + fmtP(a15.close) + ", EMA7=" + fmtP(a15.ema7) + ", EMA25=" + fmtP(a15.ema25) + ", EMA99=" + fmtP(a15.ema99) + ", RSI(6)=" + a15.rsi6.toFixed(2) + ", ADX(14)=" + a15.adx14.toFixed(1) + ", OBV=" + fmtK(a15.obv.obv) + " vs EMA10=" + fmtK(a15.obv.ema10) + ", Vol=" + fmtK(a15.volCur) + " vs MA5=" + fmtK(a15.volMa5) + ", LocalHigh36=" + fmtP(a15.localHigh36) + ", LocalLow36=" + fmtP(a15.localLow36) + ", LocalHigh54=" + fmtP(a15.localHigh54) + ", LocalLow54=" + fmtP(a15.localLow54) + " | " + p15,
+      "- TF 30M: Close=" + fmtP(a30.close) + ", EMA7=" + fmtP(a30.ema7) + ", EMA25=" + fmtP(a30.ema25) + ", EMA99=" + fmtP(a30.ema99) + ", RSI(6)=" + a30.rsi6.toFixed(2) + ", ADX(14)=" + a30.adx14.toFixed(1) + ", OBV=" + fmtK(a30.obv.obv) + " vs EMA10=" + fmtK(a30.obv.ema10) + ", Vol=" + fmtK(a30.volCur) + " vs MA5=" + fmtK(a30.volMa5) + ", LocalHigh36=" + fmtP(a30.localHigh36) + ", LocalLow36=" + fmtP(a30.localLow36) + " | " + p30,
+      "- TF 1H: Close=" + fmtP(a1h.close) + ", EMA7=" + fmtP(a1h.ema7) + ", EMA25=" + fmtP(a1h.ema25) + ", EMA99=" + fmtP(a1h.ema99) + ", RSI(6)=" + a1h.rsi6.toFixed(2) + ", ADX(14)=" + a1h.adx14.toFixed(1) + ", OBV=" + fmtK(a1h.obv.obv) + " vs EMA10=" + fmtK(a1h.obv.ema10) + ", Vol=" + fmtK(a1h.volCur) + " vs MA5=" + fmtK(a1h.volMa5) + ", LocalHigh36=" + fmtP(a1h.localHigh36) + ", LocalLow36=" + fmtP(a1h.localLow36) + " | " + p1h,
       "",
       "ATURAN ANALISIS WAJIB:",
-      "1. Periksa posisi harga terhadap High 24H, Low 24H, angka bulat psikologis, dan EMA99 1H. Jika harga tertahan di bawah atap High 24H / resistensi major dengan HTF overbought (RSI6 30M/1H > 70) dan penyusutan volume atau pelemahan LTF, utamakan SHORT (Double-Top / High 24H Rejection) daripada FOMO Long di pucuk! Sebaliknya jika memantul dari Low 24H / EMA99 1H dengan kondisi oversold / akumulasi OBV, utamakan LONG.",
+      "1. Periksa posisi harga terhadap High 24H, Low 24H, angka bulat psikologis, wick rejection, dan EMA99 1H. Jika harga tertahan di bawah atap High 24H / resistensi major dengan banyak WickAtas rejection, HTF overbought (RSI6 30M/1H > 70), atau penyusutan volume, utamakan SHORT (Double-Top / High 24H Rejection) daripada FOMO Long di pucuk! Sebaliknya jika memantul dari Low 24H / EMA99 1H dengan WickBawah rejection & akumulasi OBV, utamakan LONG.",
       "2. Tentukan ONE ENTRY yang realistis (dekat area retest cluster EMA atau zona pullback terdekat, jangan terlalu jauh hingga tidak tersentuh).",
       "3. SL MUAK Ultimate WAJIB diletakkan di luar swing high/low major + buffer volatilitas (" + prof.label + ") agar tahan fake-wick liquidity sweep.",
       "4. TP1 adalah target aman untuk ambil parsial & geser SL ke BEP; TP FINAL adalah target lanjutan dengan Risk-Reward minimal 1 : 1.30.",
@@ -2101,7 +2170,7 @@
       '  "bias": "LONG atau SHORT",',
       '  "confidence": 85,',
       '  "biasHeadline": "LONG 🟢 (...) atau SHORT 🔴 (...)",',
-      '  "reason1": "Penjelasan struktur harga, High/Low 24H, dan posisi EMA99 1H dengan angka persis",',
+      '  "reason1": "Penjelasan struktur harga, High/Low 24H, pola wick candle, dan posisi EMA99 1H dengan angka persis",',
       '  "reason2": "Penjelasan susunan EMA 5M, 15M, 30M, 1H dengan angka persis",',
       '  "reason3": "Penjelasan arus OBV vs EMA10, volume 1H vs MA5, dan RSI(6) lintas TF",',
       '  "entryNote": "Catatan taktis eksekusi limit order berdasarkan RSI(6) 5M",',
@@ -2266,7 +2335,7 @@
   async function executeFuturesMuakUltimate() {
     var sym = app.futCoin;
     var apiKey = (localStorage.getItem(GEMINI_KEY_STORE) || "").trim();
-    var modelName = localStorage.getItem(GEMINI_MODEL_STORE) || "gemini-2.5-flash";
+    var modelName = getActiveGeminiModel();
 
     var panel = document.getElementById("signalOutputPanel");
     if (panel) {
@@ -2298,10 +2367,14 @@
     var l24 = live.l24 || a15.localLow54;
     var prof = getVolProfile(sym);
 
-    // JIKA GEMINI API KEY TERPASANG: GUNAKAN OTAK GEMINI AI UNTUK ANALISIS FULL 4-TF
+    // JIKA GEMINI API KEY TERPASANG: GUNAKAN OTAK GEMINI AI UNTUK ANALISIS FULL 4-TF + POLA CANDLE
     if (apiKey.length > 10) {
       try {
-        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h);
+        var p5 = summarizeCandlePattern15(sets[0]);
+        var p15 = summarizeCandlePattern15(sets[1]);
+        var p30 = summarizeCandlePattern15(sets[2]);
+        var p1h = summarizeCandlePattern15(sets[3]);
+        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h);
         var endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey);
         var resp = await fetch(endpoint, {
           method: "POST",
@@ -3258,6 +3331,8 @@
     document.getElementById("btnGaskanMain").classList.toggle("hidden", mode !== "futures");
     document.getElementById("btnRecalcStat").classList.toggle("hidden", mode !== "updown");
     document.getElementById("btnCekkan").classList.toggle("hidden", mode !== "futures");
+    var gkBtn = document.getElementById("btnGeminiKeyHdr");
+    if (gkBtn) gkBtn.classList.toggle("hidden", mode !== "futures");
     document.getElementById("levInfoBadge").classList.toggle("hidden", mode !== "futures");
 
     var gb = document.getElementById("gaskanBadge");
