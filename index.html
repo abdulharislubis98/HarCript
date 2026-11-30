@@ -2449,10 +2449,7 @@
         var p15 = summarizeCandlePattern15(sets[1]);
         var p30 = summarizeCandlePattern15(sets[2]);
         var p1h = summarizeCandlePattern15(sets[3]);
-        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h) +
-          "
-
-PENTING: Saya juga melampirkan " + chartSnaps.length + " gambar grafik candlestick asli (5M, 15M, 30M, 1H) secara berurutan. Baca bentuk visual candle, panjang sumbu (wick), blok support/resistance, dan ruang gerak harga secara langsung dari gambar-gambar tersebut! Pastikan nilai slMath dan slPrice 100% konsisten dan tidak kontradiktif, serta jarak TP1 dan TP FINAL proporsional (jangan terlalu mepet dengan harga entry).";
+        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h) + "\n\nPENTING: Saya juga melampirkan " + chartSnaps.length + " gambar grafik candlestick asli (5M, 15M, 30M, 1H) secara berurutan. Baca bentuk visual candle, panjang sumbu (wick), blok support/resistance, dan ruang gerak harga secara langsung dari gambar-gambar tersebut! Pastikan nilai slMath dan slPrice 100% konsisten dan tidak kontradiktif, serta jarak TP1 dan TP FINAL proporsional (jangan terlalu mepet dengan harga entry).";
 
         var partsPayload = [{ text: promptStr }];
         for (var ci = 0; ci < chartSnaps.length; ci++) {
@@ -2533,6 +2530,7 @@ PENTING: Saya juga melampirkan " + chartSnaps.length + " gambar grafik candlesti
         toast("Gemini AI error (" + errAi.message + "), memakai kalkulasi lokal...");
       }
     }
+  }
 
   function buildMuakVerbatimLines(sig) {
     var isLong = sig.bias === "LONG";
