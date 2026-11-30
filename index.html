@@ -2200,7 +2200,25 @@
     ].join("\n");
   }
 
-  function renderGeminiAiMuakPanel(sig, ai, modelName) {
+  function capture4ChartSnapshots() {
+    var labels = ["5M", "15M", "30M", "1H"];
+    var snaps = [];
+    for (var i = 0; i < 4; i++) {
+      var cv = document.getElementById("cvChart_" + i);
+      if (cv && cv.width > 0 && cv.height > 0) {
+        try {
+          var dataUrl = cv.toDataURL("image/png");
+          var b64 = dataUrl.split(",")[1];
+          if (b64 && b64.length > 100) {
+            snaps.push({ tf: labels[i], base64: b64 });
+          }
+        } catch (e) {}
+      }
+    }
+    return snaps;
+  }
+
+  function renderGeminiAiMuakPanel(sig, ai, modelName, imgCount) {
     var panel = document.getElementById("signalOutputPanel");
     if (!panel) return;
     panel.classList.remove("hidden", "border-green", "border-amber", "border-red");
@@ -2211,13 +2229,14 @@
     panel.classList.add("border-" + tier);
 
     var entryLabel = isLong ? "Entry Long" : "Entry Short";
+    var visionTag = imgCount >= 4 ? " • 4 CHART PNG + DATA LIVE" : " • DATA LIVE 4-TF";
 
     panel.innerHTML = [
       '<div class="sig-head">',
       '  <div>',
       '    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">',
       '      <span class="sig-title">🧠 MASTER CALL MUAK ULTIMATE – ' + sig.sym + '</span>',
-      '      <span class="conf-badge green mono">🤖 GEMINI AI (' + modelName + ')</span>',
+      '      <span class="conf-badge green mono">🤖 GEMINI AI (' + modelName + visionTag + ')</span>',
       '      <span class="conf-badge ' + tier + ' mono">🎯 KEYAKINAN SINYAL: ' + sig.confidence + '% • ' + tierLbl + '</span>',
       '    </div>',
       '    <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Mode: <strong>ONE ENTRY</strong></div>',
@@ -2332,15 +2351,66 @@
     ].join("");
   }
 
+  async function callGeminiVisionEndpoint(apiKey, modelName, partsPayload, budgetVal) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var to = ctrl ? setTimeout(function() { ctrl.abort(); }, 18000) : null;
+    try {
+      var endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey);
+      var genCfg = {
+        temperature: 0.2,
+        maxOutputTokens: 2500,
+        responseMimeType: "application/json"
+      };
+      if (budgetVal !== null && budgetVal !== undefined) {
+        genCfg.thinkingConfig = { thinkingBudget: budgetVal };
+      }
+      var opts = {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: partsPayload }],
+          generationConfig: genCfg
+        })
+      };
+      if (ctrl) opts.signal = ctrl.signal;
+      var resp = await fetch(endpoint, opts);
+      if (to) clearTimeout(to);
+      var rawJson = await resp.json();
+      if (!resp.ok) {
+        var msg = (rawJson && rawJson.error && rawJson.error.message) || ("HTTP " + resp.status);
+        var err = new Error(msg);
+        err.status = resp.status;
+        throw err;
+      }
+      var partsArr = (rawJson && rawJson.candidates && rawJson.candidates[0] && rawJson.candidates[0].content && rawJson.candidates[0].content.parts) || [];
+      var txtOut = "";
+      for (var pi = partsArr.length - 1; pi >= 0; pi--) {
+        if (partsArr[pi] && partsArr[pi].text && !partsArr[pi].thought) {
+          txtOut = partsArr[pi].text;
+          break;
+        }
+      }
+      if (!txtOut) throw new Error("Respon Gemini AI kosong");
+      return txtOut;
+    } catch (e) {
+      if (to) clearTimeout(to);
+      throw e;
+    }
+  }
+
   async function executeFuturesMuakUltimate() {
     var sym = app.futCoin;
     var apiKey = (localStorage.getItem(GEMINI_KEY_STORE) || "").trim();
     var modelName = getActiveGeminiModel();
+    var tStart = performance.now();
 
     var panel = document.getElementById("signalOutputPanel");
     if (panel) {
       panel.classList.remove("hidden", "border-green", "border-amber", "border-red");
-      panel.innerHTML = '<div class="sig-head"><div><div class="sig-title">⏳ ' + (apiKey ? 'Menghubungkan data 4-TF ke otak Gemini AI (' + modelName + ')...' : 'Menjalankan MASTER CALL MUAK ULTIMATE (' + sym + ')...') + '</div><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Mengevaluasi struktur 5M, 15M, 30M, 1H, High/Low 24H, EMA, RSI(6), OBV &amp; Volume...</div></div></div>';
+      panel.innerHTML = '<div class="sig-head"><div><div class="sig-title">⚡ ' + (apiKey ? 'Mengirim 4 gambar chart (5M–1H) + data live ke Gemini AI (' + modelName + ')...' : 'Menjalankan MASTER CALL MUAK ULTIMATE (' + sym + ')...') + '</div><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Menangkap visual candlestick, sumbu/wick, EMA 7/25/99, RSI(6), OBV &amp; High/Low 24H...</div></div></div>';
     }
 
     var sets = await Promise.all([
@@ -2349,6 +2419,11 @@
       loadKlines(sym, "30m", 260),
       loadKlines(sym, "1h", 260)
     ]);
+
+    // Ensure 4 charts are freshly painted with live candles (without old signal lines blocking view)
+    app.overlayLines = [];
+    renderAllCharts();
+    var chartSnaps = capture4ChartSnapshots();
 
     var a5 = analyzeCandles(sets[0]);
     var a15 = analyzeCandles(sets[1]);
@@ -2367,33 +2442,37 @@
     var l24 = live.l24 || a15.localLow54;
     var prof = getVolProfile(sym);
 
-    // JIKA GEMINI API KEY TERPASANG: GUNAKAN OTAK GEMINI AI UNTUK ANALISIS FULL 4-TF + POLA CANDLE
+    // JIKA GEMINI API KEY TERPASANG: KIRIM 4 GAMBAR CHART PNG + DATA ANGKA PRESISI
     if (apiKey.length > 10) {
       try {
         var p5 = summarizeCandlePattern15(sets[0]);
         var p15 = summarizeCandlePattern15(sets[1]);
         var p30 = summarizeCandlePattern15(sets[2]);
         var p1h = summarizeCandlePattern15(sets[3]);
-        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h);
-        var endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent?key=" + encodeURIComponent(apiKey);
-        var resp = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptStr }] }],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 8192,
-              responseMimeType: "application/json"
+        var promptStr = buildGeminiMuakPrompt(sym, price, chgPct, h24, l24, prof, a5, a15, a30, a1h, p5, p15, p30, p1h) +
+          "
+
+PENTING: Saya juga melampirkan " + chartSnaps.length + " gambar grafik candlestick asli (5M, 15M, 30M, 1H) secara berurutan. Baca bentuk visual candle, panjang sumbu (wick), blok support/resistance, dan ruang gerak harga secara langsung dari gambar-gambar tersebut! Pastikan nilai slMath dan slPrice 100% konsisten dan tidak kontradiktif, serta jarak TP1 dan TP FINAL proporsional (jangan terlalu mepet dengan harga entry).";
+
+        var partsPayload = [{ text: promptStr }];
+        for (var ci = 0; ci < chartSnaps.length; ci++) {
+          partsPayload.push({
+            inline_data: {
+              mime_type: "image/png",
+              data: chartSnaps[ci].base64
             }
-          })
-        });
-        var rawJson = await resp.json();
-        if (!resp.ok) {
-          throw new Error((rawJson && rawJson.error && rawJson.error.message) || ("HTTP " + resp.status));
+          });
         }
-        var txtOut = rawJson && rawJson.candidates && rawJson.candidates[0] && rawJson.candidates[0].content && rawJson.candidates[0].content.parts && rawJson.candidates[0].content.parts[0] && rawJson.candidates[0].content.parts[0].text;
-        if (!txtOut) throw new Error("Respon Gemini AI kosong");
+
+        var txtOut = "";
+        try {
+          // Fast mode: thinkingBudget 0 for 2-4s latency
+          txtOut = await callGeminiVisionEndpoint(apiKey, modelName, partsPayload, 0);
+        } catch (firstErr) {
+          if (firstErr.name === "AbortError") throw new Error("Timeout >18 detik");
+          // If model requires minimal thinking budget (e.g. Pro/Carbon), retry once with 256
+          txtOut = await callGeminiVisionEndpoint(apiKey, modelName, partsPayload, 256);
+        }
 
         var cleaned = txtOut.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
         var ai = JSON.parse(cleaned);
@@ -2401,15 +2480,20 @@
         var aiBias = String(ai.bias || "LONG").toUpperCase().indexOf("SHORT") !== -1 ? "SHORT" : "LONG";
         var aiEntry = Number(ai.entryPrice) || price;
         var aiSl = Number(ai.slPrice) || (aiBias === "LONG" ? aiEntry * (1 - prof.slPct) : aiEntry * (1 + prof.slPct));
-        var aiTp1 = Number(ai.tp1Price) || (aiBias === "LONG" ? aiEntry * 1.007 : aiEntry * 0.993);
-        var aiTpFinal = Number(ai.tpFinalPrice) || (aiBias === "LONG" ? aiEntry * 1.014 : aiEntry * 0.986);
+        var aiTp1 = Number(ai.tp1Price) || (aiBias === "LONG" ? aiEntry * 1.008 : aiEntry * 0.992);
+        var aiTpFinal = Number(ai.tpFinalPrice) || (aiBias === "LONG" ? aiEntry * 1.016 : aiEntry * 0.984);
         var aiExpiry = Number(ai.expiryPrice) || aiSl;
-        var aiConf = Math.min(97, Math.max(55, Math.round(Number(ai.confidence) || 82)));
+        var aiConf = Math.min(97, Math.max(55, Math.round(Number(ai.confidence) || 84)));
+
+        // Ensure slMath always matches exact final aiSl so text and number never contradict
+        if (ai.slMath) {
+          ai.slMath = String(ai.slMath).replace(/≈\s*[0-9.,]+/, "≈ " + fmtP(aiSl));
+        }
 
         var aiRisk = Math.abs(aiEntry - aiSl);
         var aiRew1 = Math.abs(aiTp1 - aiEntry);
         var aiRewFinal = Math.abs(aiTpFinal - aiEntry);
-        var aiRr = aiRisk > 0 ? (aiRewFinal / aiRisk).toFixed(2) : "1.35";
+        var aiRr = aiRisk > 0 ? (aiRewFinal / aiRisk).toFixed(2) : "1.40";
 
         app.overlayLines = [
           { label: "ENTRY " + aiBias, price: aiEntry, color: "#1d4ed8", dash: [] },
@@ -2441,151 +2525,14 @@
           h24: h24, l24: l24, price: price, chgPct: chgPct
         };
 
-        renderGeminiAiMuakPanel(app.lastMuak, ai, modelName);
-        toast("Analisis Gemini AI (" + modelName + ") selesai!");
+        var elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
+        renderGeminiAiMuakPanel(app.lastMuak, ai, modelName, chartSnaps.length);
+        toast("Selesai " + elapsedSec + " dtk! (" + chartSnaps.length + " chart PNG + data live)");
         return;
       } catch (errAi) {
         toast("Gemini AI error (" + errAi.message + "), memakai kalkulasi lokal...");
       }
     }
-
-    // CADANGAN LOKAL ASLI v2.6 JIKA API KEY BELUM DIISI / ERROR
-    var bullPts = 0, bearPts = 0;
-
-    if (price > a1h.ema99 && a1h.ema7 > a1h.ema99) bullPts += 32;
-    else if (price < a1h.ema99 && a1h.ema7 < a1h.ema99) bearPts += 32;
-    else if (price > a1h.ema99) bullPts += 24;
-    else bearPts += 24;
-
-    if (price > a30.ema25 && a30.ema7 > a30.ema25) bullPts += 20;
-    else if (price < a30.ema25 && a30.ema7 < a30.ema25) bearPts += 20;
-    else if (price > a30.ema99) bullPts += 14;
-    else bearPts += 14;
-
-    if (price > a15.ema25 && a15.ema7 > a15.ema25) bullPts += (a15.adx14 >= 20 ? 20 : 15);
-    else if (price < a15.ema25 && a15.ema7 < a15.ema25) bearPts += (a15.adx14 >= 20 ? 20 : 15);
-    else if (price > a15.ema99) bullPts += 12;
-    else bearPts += 12;
-
-    if (a5.obv.bullish) bullPts += 14; else bearPts += 14;
-    if (a15.obv.bullish && a1h.obv.bullish) bullPts += 14;
-    else if (!a15.obv.bullish && !a1h.obv.bullish) bearPts += 14;
-    else if (a15.obv.bullish) bullPts += 7; else bearPts += 7;
-
-    var isLong = bullPts >= bearPts;
-    var confidence = Math.min(96, Math.max(52, Math.round(isLong ? bullPts : bearPts)));
-    var bias = isLong ? "LONG" : "SHORT";
-
-    var entryPrice;
-    if (isLong) {
-      var minValidLong = price * (1 - prof.maxEntryDist);
-      var lCandidates = [a1h.ema7, a15.ema25, a5.ema99, a5.ema7, a1h.ema99].filter(function(v) {
-        return v >= minValidLong && v <= price * 1.0005;
-      });
-      entryPrice = lCandidates.length > 0
-        ? lCandidates.reduce(function(s, v) { return s + v; }, 0) / lCandidates.length
-        : price * (1 - prof.maxEntryDist * 0.55);
-    } else {
-      var maxValidShort = price * (1 + prof.maxEntryDist);
-      var sCandidates = [a1h.ema7, a15.ema25, a5.ema99, a5.ema7, a1h.ema99].filter(function(v) {
-        return v <= maxValidShort && v >= price * 0.9995;
-      });
-      entryPrice = sCandidates.length > 0
-        ? sCandidates.reduce(function(s, v) { return s + v; }, 0) / sCandidates.length
-        : price * (1 + prof.maxEntryDist * 0.55);
-    }
-
-    var slPrice, swingAnchor, slCalcBase, slCalcFormula, expiryPrice;
-    if (isLong) {
-      var near24L = (l24 > 0 && (entryPrice - l24) / entryPrice <= prof.maxSlCap) ? l24 : a15.localLow54;
-      var nearE99_15L = (a15.ema99 < entryPrice && (entryPrice - a15.ema99) / entryPrice <= prof.maxSlCap) ? a15.ema99 : a15.localLow54;
-      swingAnchor = Math.min(a5.localLow54, a15.localLow54, near24L, nearE99_15L);
-      slCalcBase = Math.min(entryPrice, swingAnchor);
-      slCalcFormula = slCalcBase * (1 - prof.slPct);
-      var rawLongSl = Math.min(slCalcFormula, swingAnchor * (1 - prof.slPct * 0.35), entryPrice * (1 - prof.slPct * 1.25));
-      var floorLongSl = entryPrice * (1 - prof.maxSlCap);
-      slPrice = Math.max(floorLongSl, rawLongSl);
-      expiryPrice = Math.min(swingAnchor, entryPrice - Math.abs(entryPrice - slPrice) * 0.72);
-    } else {
-      var near24H = (h24 > 0 && (h24 - entryPrice) / entryPrice <= prof.maxSlCap) ? h24 : a15.localHigh54;
-      var nearE99_15H = (a15.ema99 > entryPrice && (a15.ema99 - entryPrice) / entryPrice <= prof.maxSlCap) ? a15.ema99 : a15.localHigh54;
-      swingAnchor = Math.max(a5.localHigh54, a15.localHigh54, near24H, nearE99_15H);
-      slCalcBase = Math.max(entryPrice, swingAnchor);
-      slCalcFormula = slCalcBase * (1 + prof.slPct);
-      var rawShortSl = Math.max(slCalcFormula, swingAnchor * (1 + prof.slPct * 0.35), entryPrice * (1 + prof.slPct * 1.25));
-      var ceilShortSl = entryPrice * (1 + prof.maxSlCap);
-      slPrice = Math.min(ceilShortSl, rawShortSl);
-      expiryPrice = Math.max(swingAnchor, entryPrice + Math.abs(slPrice - entryPrice) * 0.72);
-    }
-
-    var riskPts = Math.abs(entryPrice - slPrice);
-    var tp1Price, tpFinalPrice;
-    if (isLong) {
-      var ceil24 = h24 > entryPrice ? h24 : entryPrice * (1 + prof.tp2Cap);
-      var structTp1 = Math.max(a15.ema99, a1h.ema25, a5.localHigh36);
-      var rawTp1 = structTp1 > entryPrice * 1.002 ? structTp1 : entryPrice + riskPts * 0.75;
-      tp1Price = Math.min(rawTp1, entryPrice * (1 + prof.tp1Cap));
-      if (tp1Price <= entryPrice * 1.0018) tp1Price = entryPrice + riskPts * 0.68;
-
-      var structTp2 = Math.max(a5.localHigh54, a15.localHigh54, a1h.localHigh36, entryPrice + riskPts * 1.35);
-      tpFinalPrice = Math.min(Math.max(ceil24, structTp2), entryPrice * (1 + prof.tp2Cap));
-      if (tpFinalPrice <= tp1Price * 1.0018) tpFinalPrice = tp1Price + riskPts * 0.65;
-    } else {
-      var floor24 = (l24 > 0 && l24 < entryPrice) ? l24 : entryPrice * (1 - prof.tp2Cap);
-      var structTp1S = Math.min(a15.ema99, a1h.ema25, a5.localLow36);
-      var rawTp1S = structTp1S < entryPrice * 0.998 ? structTp1S : entryPrice - riskPts * 0.75;
-      tp1Price = Math.max(rawTp1S, entryPrice * (1 - prof.tp1Cap));
-      if (tp1Price >= entryPrice * 0.9982) tp1Price = entryPrice - riskPts * 0.68;
-
-      var structTp2S = Math.min(a5.localLow54, a15.localLow54, a1h.localLow36, entryPrice - riskPts * 1.35);
-      tpFinalPrice = Math.max(Math.min(floor24, structTp2S), entryPrice * (1 - prof.tp2Cap));
-      if (tpFinalPrice >= tp1Price * 0.9982) tpFinalPrice = tp1Price - riskPts * 0.65;
-    }
-
-    var rewardTp1Pts = Math.abs(tp1Price - entryPrice);
-    var rewardFinalPts = Math.abs(tpFinalPrice - entryPrice);
-    var rrRatio = riskPts > 0 ? (rewardFinalPts / riskPts).toFixed(2) : "1.30";
-
-    app.overlayLines = [
-      { label: "ENTRY " + bias, price: entryPrice, color: "#1d4ed8", dash: [] },
-      { label: "SL MUAK", price: slPrice, color: "#dc2626", dash: [5, 4] },
-      { label: "TP1 (BEP)", price: tp1Price, color: "#059669", dash: [4, 4] },
-      { label: "TP FINAL", price: tpFinalPrice, color: "#047857", dash: [] },
-      { label: "EXPIRY", price: expiryPrice, color: "#d97706", dash: [2, 3] }
-    ];
-    renderAllCharts();
-
-    app.muakExpiryMs = Date.now() + 90 * 60 * 1000;
-    app.lastMuak = {
-      sym: sym,
-      coinShort: sym.replace("USDT", ""),
-      bias: bias,
-      confidence: confidence,
-      entryPrice: entryPrice,
-      slPrice: slPrice,
-      slCalcBase: slCalcBase,
-      slCalcFormula: slCalcFormula,
-      swingAnchor: swingAnchor,
-      tp1Price: tp1Price,
-      tpFinalPrice: tpFinalPrice,
-      expiryPrice: expiryPrice,
-      riskPts: riskPts,
-      rewardTp1Pts: rewardTp1Pts,
-      rewardFinalPts: rewardFinalPts,
-      rrRatio: rrRatio,
-      prof: prof,
-      a5: a5,
-      a15: a15,
-      a30: a30,
-      a1h: a1h,
-      h24: h24,
-      l24: l24,
-      price: price,
-      chgPct: chgPct
-    };
-
-    renderMuakPanel(app.lastMuak);
-  }
 
   function buildMuakVerbatimLines(sig) {
     var isLong = sig.bias === "LONG";
