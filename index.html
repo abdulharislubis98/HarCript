@@ -221,74 +221,88 @@
       </div>
     </div>
 
-    <!-- VIEW 2: NAIK / TURUN (100 SESI) -->
+    <!-- VIEW 2: NAIK / TURUN (100 SESI — KHUSUS BTC, ETH, BNB) -->
     <div id="viewNaikTurun" class="hidden space-y-3">
-      <div class="bg-[#101622] border border-white/10 rounded-xl p-3.5 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+      <div class="bg-[#101622] border border-white/10 rounded-xl p-3.5 space-y-3.5">
+        <!-- HEADER & KOIN KHUSUS 3 PAIR -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
           <div>
             <h2 class="text-sm font-bold text-white flex items-center gap-2">
               <span>🎯</span>
-              <span>Mode Naik / Turun — Siklus Close 23:00 WIB</span>
+              <span>Mode Naik / Turun — Audit 100 Sesi Historis</span>
             </h2>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              Patokan sesi harian 1 Hari (1D) dihitung dari <span class="text-[#f0b90b] font-semibold">23:00 WIB</span> hari sebelumnya menuju <span class="text-[#f0b90b] font-semibold">Close 23:00 WIB</span> hari berjalan (menggunakan agregasi candle 1H sejak 23:00 WIB).
+              Khusus 3 koin utama (<span class="text-[#f0b90b] font-semibold">BTC/USDT, ETH/USDT, BNB/USDT</span>). Untuk durasi <span class="text-slate-200 font-semibold">1 Hari</span> patokan siklus mengikuti <span class="text-[#f0b90b] font-semibold">Open 23:00 WIB → Close 23:00 WIB</span>.
             </p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <span id="ntWibClock" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 font-mono text-xs text-[#f0b90b]">--:--:-- WIB</span>
-            <span id="ntCountdown" class="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 font-mono text-xs text-cyan-300">Sisa menuju 23:00 WIB: --</span>
+            <span id="ntCountdown" class="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 font-mono text-xs text-cyan-300">Sisa sesi: --</span>
           </div>
         </div>
 
-        <!-- PILIH DURASI SESI -->
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- PILIH KOIN (HANYA 3 KOIN: BTC, ETH, BNB) & DURASI -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[11px] text-slate-400 mr-1 font-semibold">Pair:</span>
+            <button data-nt-coin="BTCUSDT" class="nt-coin-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#f0b90b] text-black">BTC/USDT</button>
+            <button data-nt-coin="ETHUSDT" class="nt-coin-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">ETH/USDT</button>
+            <button data-nt-coin="BNBUSDT" class="nt-coin-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">BNB/USDT</button>
+          </div>
+
           <div class="flex items-center gap-1.5 flex-wrap" id="ntDurationPills">
-            <button data-dur="5m" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">5 Menit</button>
+            <span class="text-[11px] text-slate-400 mr-1 font-semibold">Durasi:</span>
+            <button data-dur="5m" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#f0b90b] text-black">5 Menit</button>
             <button data-dur="15m" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">15 Menit</button>
             <button data-dur="1h" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">1 Jam</button>
-            <button data-dur="1d" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f0b90b] text-black">1 Hari (Close 23:00 WIB)</button>
+            <button data-dur="1d" class="nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10">1 Hari (23:00 WIB)</button>
           </div>
-          <button id="btnRunNaikTurun" class="px-4 py-2 rounded-xl bg-[#f0b90b] hover:bg-[#f8c629] text-black font-extrabold text-xs transition">
-            🔍 Analisa Naik / Turun
-          </button>
         </div>
 
-        <!-- INFO SESI 23:00 WIB -->
-        <div id="ntSessionBox" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#0b101b] border border-white/10 rounded-xl p-3 text-xs">
+        <!-- RINGKASAN HARGA SESI AKTIF -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#0b101b] border border-white/10 rounded-xl p-3 text-xs">
           <div>
-            <div class="text-slate-400 text-[11px]">Open Sesi (23:00 WIB)</div>
+            <div id="ntOpenLabel" class="text-slate-400 text-[11px]">Open Sesi 5 Menit</div>
             <div id="ntOpenPrice" class="font-mono font-bold text-white text-sm mt-0.5">--</div>
           </div>
           <div>
-            <div class="text-slate-400 text-[11px]">Harga Saat Ini</div>
+            <div class="text-slate-400 text-[11px]">Harga Realtime (<span id="ntPairLabel">BTCUSDT</span>)</div>
             <div id="ntCurrentPrice" class="font-mono font-bold text-[#f0b90b] text-sm mt-0.5">--</div>
           </div>
           <div>
-            <div class="text-slate-400 text-[11px]">Selisih dari Open 23:00</div>
+            <div class="text-slate-400 text-[11px]">Selisih dari Open</div>
             <div id="ntDiffPrice" class="font-mono font-bold text-slate-200 text-sm mt-0.5">--</div>
           </div>
           <div>
-            <div class="text-slate-400 text-[11px]">Proyeksi Arah Sesi</div>
-            <div id="ntPredictionBadge" class="font-bold text-sm mt-0.5 text-slate-300">Menunggu analisa</div>
+            <div class="text-slate-400 text-[11px]">Status Sesi Berjalan</div>
+            <div id="ntLiveStatusBadge" class="font-bold text-sm mt-0.5 text-slate-300">--</div>
           </div>
         </div>
 
-        <!-- HASIL ANALISA NAIK / TURUN -->
-        <div id="ntAnalysisResult" class="hidden bg-[#0b101b] border border-[#f0b90b]/30 rounded-xl p-3 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap"></div>
-
-        <!-- AUDIT 100 SESI LOG -->
-        <div class="pt-2 border-t border-white/10 space-y-2">
+        <!-- TOP 5 RANKING PERSENTASE MENIT / WAKTU (AUDIT 100 SESI) -->
+        <div class="bg-[#0b101b] border border-white/10 rounded-xl p-3 space-y-2.5">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <div class="text-xs font-bold text-slate-200">
-              📊 Audit Akurasi (Maks. 100 Sesi) — <span id="ntWinRateText" class="text-[#f0b90b]">0% (0W / 0L)</span>
+            <div class="text-xs font-bold text-[#f0b90b] flex items-center gap-1.5">
+              <span>🏆</span>
+              <span id="ntRankTitle">TOP 5 RANKING PERSENTASE MENIT TERAKURAT (AUDIT 100 SESI)</span>
             </div>
-            <div class="flex items-center gap-1.5">
-              <button id="btnLogWin" class="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">+ Catat BENAR</button>
-              <button id="btnLogLoss" class="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-[11px] font-bold">+ Catat SALAH</button>
-              <button id="btnResetLog" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-slate-400 text-[11px]">Reset</button>
-            </div>
+            <button id="btnRefreshNtAudit" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-slate-200 transition">
+              🔄 Hitung Ulang 100 Sesi
+            </button>
           </div>
-          <div id="ntHistoryList" class="max-h-48 overflow-y-auto space-y-1 text-[11px] text-slate-300"></div>
+          <div id="ntTop5RankingList" class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs"></div>
+        </div>
+
+        <!-- HASIL PER BEBERAPA MENIT / INTERVAL TETAP -->
+        <div class="bg-[#0b101b] border border-white/10 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+              <span>⏱️</span>
+              <span id="ntIntervalTitle">HASIL PER BEBERAPA MENIT & PROBABILITAS NAIK (N) / TURUN (T)</span>
+            </div>
+            <span id="ntIntervalSubtitle" class="text-[11px] text-slate-400 font-mono">Audit 100 Sesi Historis</span>
+          </div>
+          <div id="ntIntervalGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs"></div>
         </div>
       </div>
     </div>
@@ -308,17 +322,52 @@
 
   <!-- MODAL PENGATURAN API -->
   <div id="modalApi" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#121927] border border-white/15 rounded-2xl w-full max-w-md p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="font-bold text-sm text-white">⚙️ Pengaturan Gemini API Key</h3>
+    <div class="bg-[#121927] border border-white/15 rounded-2xl w-full max-w-lg p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-2">
+        <h3 class="font-bold text-sm text-white">⚙️ Pengaturan Gemini API</h3>
         <button id="btnCloseApiModal" class="text-slate-400 hover:text-white text-sm">✕</button>
       </div>
-      <p class="text-[11px] text-slate-400">
-        Simpan Gemini API Key di perangkat lokal untuk analisa AI Mastercall. Jika kosong, engine tetap jalan menggunakan kalkulator struktur teknikal lokal (tanpa kuota API).
-      </p>
-      <input id="inputGeminiKey" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl bg-[#090d16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#f0b90b]" />
-      <div class="flex items-center justify-end gap-2">
-        <button id="btnSaveApiKey" class="px-4 py-2 rounded-xl bg-[#f0b90b] text-black font-bold text-xs">Simpan</button>
+
+      <div class="space-y-1">
+        <label class="text-[11px] font-semibold text-slate-300 block">Gemini API Keys (1 per baris atau pisah koma — otomatis rotasi/fallback jika kena limit/error)</label>
+        <textarea id="inputGeminiKey" rows="3" placeholder="AIzaSy...
+AIzaSy... (opsional key cadangan)" class="w-full px-3 py-2 rounded-xl bg-[#090d16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#f0b90b]"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="space-y-1">
+          <label class="text-[11px] font-semibold text-slate-300 block">Model Utama</label>
+          <select id="selectGeminiModel" class="w-full px-2.5 py-2 rounded-xl bg-[#090d16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#f0b90b]">
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[11px] font-semibold text-slate-300 block">Mode Analisa</label>
+          <select id="selectAiMode" class="w-full px-2.5 py-2 rounded-xl bg-[#090d16] border border-white/15 text-xs text-white focus:outline-none focus:border-[#f0b90b]">
+            <option value="auto">AI + Fallback Kalkulator Lokal</option>
+            <option value="ai_only">AI Saja (Tanpa Fallback Lokal)</option>
+            <option value="local_only">Kalkulator Lokal Saja</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="apiTestStatus" class="hidden text-[11px] px-3 py-2 rounded-xl bg-[#090d16] border border-white/10 font-mono"></div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="btnTestApiKey" type="button" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 font-bold text-xs transition">
+          🔌 Tes Koneksi API
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btnClearApiKey" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold text-xs transition">
+            Hapus
+          </button>
+          <button id="btnSaveApiKey" type="button" class="px-4 py-2 rounded-xl bg-[#f0b90b] hover:bg-[#f8c629] text-black font-extrabold text-xs transition">
+            Simpan
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -344,21 +393,23 @@
       };
 
       const DEFAULT_COINS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'INITUSDT'];
+      const NT_ALLOWED_COINS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT'];
       const TIMEFRAMES = ['5m', '15m', '30m', '1h'];
 
       const state = {
         coins: safeStore.get('hc_v27_coins', DEFAULT_COINS),
         activeCoin: safeStore.get('hc_v27_active_coin', 'BTCUSDT'),
         geminiKey: safeStore.get('hc_v27_gemini_key', ''),
+        geminiModel: safeStore.get('hc_v27_gemini_model', 'gemini-2.5-flash'),
+        aiMode: safeStore.get('hc_v27_ai_mode', 'auto'),
         klines: { '5m': [], '15m': [], '30m': [], '1h': [] },
         ticker: { last: null, mark: null, changePct: null, high: null, low: null },
         prevLast: null,
         wsTicker: null,
         wsConnected: false,
-        usingRelay: false,
-        ntDuration: '1d',
-        ntLogs: safeStore.get('hc_v27_nt_logs', []),
-        ntLastPred: null
+        ntCoin: NT_ALLOWED_COINS.includes(safeStore.get('hc_v27_nt_coin', 'BTCUSDT')) ? safeStore.get('hc_v27_nt_coin', 'BTCUSDT') : 'BTCUSDT',
+        ntDuration: '5m',
+        ntCache: {}
       };
 
       function $(id) { return document.getElementById(id); }
@@ -426,12 +477,22 @@
           if (tEl) tEl.textContent = wib.text;
           if (nEl) nEl.textContent = wib.text;
 
-          const bounds = get23WibSessionBounds();
-          const remMs = Math.max(0, bounds.endUtcMs - Date.now());
+          const nowMs = Date.now();
+          let remMs = 0;
+          let labelPrefix = 'Sisa sesi';
+          if (state.ntDuration === '1d') {
+            const bounds = get23WibSessionBounds();
+            remMs = Math.max(0, bounds.endUtcMs - nowMs);
+            labelPrefix = 'Close 23:00 WIB';
+          } else {
+            const periodMs = state.ntDuration === '5m' ? 300000 : state.ntDuration === '15m' ? 900000 : 3600000;
+            remMs = periodMs - (nowMs % periodMs);
+            labelPrefix = `Close ${state.ntDuration.toUpperCase()}`;
+          }
           const remH = String(Math.floor(remMs / 3600000)).padStart(2, '0');
           const remM = String(Math.floor((remMs % 3600000) / 60000)).padStart(2, '0');
           const remS = String(Math.floor((remMs % 60000) / 1000)).padStart(2, '0');
-          if (cEl) cEl.textContent = `Sisa menuju Close 23:00 WIB: ${remH}:${remM}:${remS}`;
+          if (cEl) cEl.textContent = `${labelPrefix}: ${state.ntDuration === '1d' ? remH + ':' : ''}${remM}:${remS}`;
         } catch (e) {}
       }
 
@@ -494,6 +555,10 @@
         restoreSnapshot(sym);
         loadAllMarketData(sym);
         connectRealtimeStreams(sym);
+
+        if (NT_ALLOWED_COINS.includes(sym)) {
+          setNtCoin(sym, false);
+        }
       }
 
       function removeCoin(sym) {
@@ -759,10 +824,12 @@
         if (hiEl && state.ticker.high !== null) hiEl.textContent = fmtPrice(state.ticker.high);
         if (loEl && state.ticker.low !== null) loEl.textContent = fmtPrice(state.ticker.low);
 
-        updateNaikTurunSessionBox();
+        if (state.activeCoin === state.ntCoin && state.ticker.last !== null) {
+          updateNtSessionSummary();
+        }
       }
 
-      // 7. PARALLEL RACE FETCH (Promise.any) — FAST ON BOTH 4G MOBILE & WIFI/LAPTOP
+      // 7. PARALLEL RACE FETCH (Promise.any)
       function raceFirstValid(urls, validateFn, timeoutMs = 4500) {
         const controllers = urls.map(() => new AbortController());
         const promises = urls.map((url, idx) =>
@@ -882,7 +949,6 @@
           })
         );
         saveSnapshot(symbol);
-        updateNaikTurunSessionBox();
       }
 
       // 8. REALTIME BINANCE FUTURES WEBSOCKET STREAM
@@ -994,7 +1060,6 @@
         }
       }
 
-      // Fast continuous polling fallback every 1.5s when WebSocket is blocked
       let pollBusy = false;
       setInterval(async () => {
         if (state.wsConnected || pollBusy) return;
@@ -1006,103 +1071,282 @@
         }
       }, 1500);
 
-      // 9. NAIK / TURUN (CYCLES STARTING / CLOSING AT 23:00 WIB)
-      function getSessionDataForDuration(dur) {
-        const curPrice = state.ticker.last || (state.klines['5m'].slice(-1)[0]?.c ?? null);
-        if (!curPrice) return null;
+      // 9. NAIK / TURUN (100 SESI HISTORIS: TOP 5 RANKING PERSENTASE MENIT & HASIL PER BEBERAPA MENIT)
+      function formatWibHM(ms) {
+        const fmt = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Jakarta',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        });
+        return fmt.format(new Date(ms));
+      }
+
+      function setNtCoin(coin, shouldRender = true) {
+        if (!NT_ALLOWED_COINS.includes(coin)) coin = 'BTCUSDT';
+        state.ntCoin = coin;
+        safeStore.set('hc_v27_nt_coin', coin);
+        document.querySelectorAll('.nt-coin-btn').forEach(btn => {
+          const active = btn.getAttribute('data-nt-coin') === coin;
+          btn.className = active
+            ? 'nt-coin-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#f0b90b] text-black'
+            : 'nt-coin-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10';
+        });
+        if ($('ntPairLabel')) $('ntPairLabel').textContent = coin;
+        if (shouldRender) renderNtAudit100();
+      }
+
+      function setNtDuration(dur) {
+        state.ntDuration = dur;
+        document.querySelectorAll('.nt-dur-btn').forEach(btn => {
+          const active = btn.getAttribute('data-dur') === dur;
+          btn.className = active
+            ? 'nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#f0b90b] text-black'
+            : 'nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10';
+        });
+        updateWibClocks();
+        renderNtAudit100();
+      }
+
+      async function getNt1mAnd1hData(coin, forceRefresh = false) {
+        const cached = state.ntCache[coin];
+        if (!forceRefresh && cached && (Date.now() - cached.ts < 20000)) {
+          return cached;
+        }
+        const [m1_a, m1_b, h1_arr] = await Promise.all([
+          fetchKlines(coin, '1m', 1000),
+          fetchKlines(coin, '1m', 1500),
+          fetchKlines(coin, '1h', 1000)
+        ]);
+        const m1 = (m1_b && m1_b.length >= (m1_a?.length || 0)) ? m1_b : (m1_a || []);
+        const h1 = h1_arr || [];
+        const bundle = { m1, h1, ts: Date.now() };
+        if (m1.length || h1.length) {
+          state.ntCache[coin] = bundle;
+        }
+        return bundle;
+      }
+
+      function updateNtSessionSummary() {
+        const coin = state.ntCoin;
+        const dur = state.ntDuration;
+        const bundle = state.ntCache[coin];
+        const livePrice = (state.activeCoin === coin && state.ticker.last)
+          ? state.ticker.last
+          : (bundle?.m1?.slice(-1)[0]?.c ?? null);
+
+        if (!livePrice) return;
+        let openPrice = livePrice;
+        let openLabel = 'Open Sesi';
 
         if (dur === '1d') {
+          openLabel = 'Open Sesi (23:00 WIB)';
           const bounds = get23WibSessionBounds();
-          const h1 = state.klines['1h'] || [];
-          const sessionCandles = h1.filter(c => c.t >= bounds.startUtcMs && c.t < bounds.endUtcMs);
-          const openPrice = sessionCandles.length > 0 ? sessionCandles[0].o : (h1[h1.length - 1]?.o ?? curPrice);
-          return { openPrice, curPrice, label: '1 Hari (Open 23:00 WIB → Close 23:00 WIB)' };
+          const h1 = bundle?.h1 || [];
+          const ses = h1.filter(c => c.t >= bounds.startUtcMs && c.t < bounds.endUtcMs);
+          if (ses.length > 0) openPrice = ses[0].o;
+          else if (h1.length > 0) openPrice = h1[h1.length - 1].o;
+        } else {
+          const periodMs = dur === '5m' ? 300000 : dur === '15m' ? 900000 : 3600000;
+          openLabel = `Open Sesi ${dur.toUpperCase()}`;
+          const nowMs = Date.now();
+          const sesStart = Math.floor(nowMs / periodMs) * periodMs;
+          const m1 = bundle?.m1 || [];
+          const sesCandles = m1.filter(c => c.t >= sesStart);
+          if (sesCandles.length > 0) openPrice = sesCandles[0].o;
+          else if (m1.length > 0) openPrice = m1[m1.length - 1].o;
         }
 
-        const arr = state.klines[dur] || state.klines['5m'] || [];
-        const lastC = arr[arr.length - 1];
-        const openPrice = lastC ? lastC.o : curPrice;
-        return { openPrice, curPrice, label: dur.toUpperCase() };
-      }
+        const diff = livePrice - openPrice;
+        const pct = openPrice > 0 ? (diff / openPrice) * 100 : 0;
+        const isUp = diff >= 0;
 
-      function updateNaikTurunSessionBox() {
-        const info = getSessionDataForDuration(state.ntDuration);
-        if (!info) return;
-        const diff = info.curPrice - info.openPrice;
-        const pct = (diff / info.openPrice) * 100;
-
-        const oEl = $('ntOpenPrice');
-        const cEl = $('ntCurrentPrice');
-        const dEl = $('ntDiffPrice');
-        if (oEl) oEl.textContent = fmtPrice(info.openPrice);
-        if (cEl) cEl.textContent = fmtPrice(info.curPrice);
-        if (dEl) {
-          dEl.textContent = `${diff >= 0 ? '+' : ''}${fmtPrice(diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
-          dEl.className = `font-mono font-bold text-sm mt-0.5 ${diff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        if ($('ntOpenLabel')) $('ntOpenLabel').textContent = openLabel;
+        if ($('ntOpenPrice')) $('ntOpenPrice').textContent = fmtPrice(openPrice);
+        if ($('ntCurrentPrice')) $('ntCurrentPrice').textContent = fmtPrice(livePrice);
+        if ($('ntDiffPrice')) {
+          $('ntDiffPrice').textContent = `${diff >= 0 ? '+' : ''}${fmtPrice(diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+          $('ntDiffPrice').className = `font-mono font-bold text-sm mt-0.5 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
         }
-      }
-
-      function runNaikTurunAnalysis() {
-        const info = getSessionDataForDuration(state.ntDuration);
-        if (!info) return;
-
-        const c5 = state.klines['5m'];
-        const c15 = state.klines['15m'];
-        const closes5 = c5.map(x => x.c);
-        const closes15 = c15.map(x => x.c);
-        const ema7_5 = calcEMA(closes5, 7).slice(-1)[0] || info.curPrice;
-        const ema25_15 = calcEMA(closes15, 25).slice(-1)[0] || info.curPrice;
-        const rsi6_5 = calcRSI(closes5, 6).slice(-1)[0] || 50;
-
-        let score = 0;
-        if (info.curPrice > info.openPrice) score += 2; else score -= 2;
-        if (info.curPrice > ema7_5) score += 1; else score -= 1;
-        if (info.curPrice > ema25_15) score += 1; else score -= 1;
-        if (rsi6_5 > 52) score += 1; else if (rsi6_5 < 48) score -= 1;
-
-        const isNaik = score >= 0;
-        const dir = isNaik ? 'NAIK 🟢' : 'TURUN 🔴';
-        const conf = Math.min(88, 62 + Math.abs(score) * 5);
-        state.ntLastPred = { coin: state.activeCoin, dur: state.ntDuration, dir, open: info.openPrice, cur: info.curPrice };
-
-        const predBadge = $('ntPredictionBadge');
-        if (predBadge) {
-          predBadge.textContent = `${dir} (${conf}%)`;
-          predBadge.className = `font-bold text-sm mt-0.5 ${isNaik ? 'text-emerald-400' : 'text-rose-400'}`;
-        }
-
-        const resBox = $('ntAnalysisResult');
-        if (resBox) {
-          resBox.classList.remove('hidden');
-          resBox.textContent =
-`🎯 HASIL ANALISA NAIK / TURUN — ${state.activeCoin} (${info.label})
-• Proyeksi Close Sesi: ${dir} (Keyakinan ${conf}%)
-• Harga Open Patokan (23:00 WIB): ${fmtPrice(info.openPrice)}
-• Harga Realtime Sekarang: ${fmtPrice(info.curPrice)}
-• Posisi vs EMA7 (5m): ${fmtPrice(ema7_5)} | EMA25 (15m): ${fmtPrice(ema25_15)} | RSI(6) 5m: ${rsi6_5.toFixed(1)}`;
+        if ($('ntLiveStatusBadge')) {
+          $('ntLiveStatusBadge').textContent = isUp ? 'NAIK (N) 🟢' : 'TURUN (T) 🔴';
+          $('ntLiveStatusBadge').className = `font-bold text-sm mt-0.5 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
         }
       }
 
-      function renderNtLogs() {
-        const list = $('ntHistoryList');
-        const wrText = $('ntWinRateText');
-        const logs = state.ntLogs.slice(0, 100);
-        const wins = logs.filter(x => x.win).length;
-        const losses = logs.length - wins;
-        const wr = logs.length ? ((wins / logs.length) * 100).toFixed(1) : '0';
-        if (wrText) wrText.textContent = `${wr}% (${wins}W / ${losses}L)`;
+      async function renderNtAudit100(forceRefresh = false) {
+        const coin = state.ntCoin;
+        const dur = state.ntDuration;
+        const rankList = $('ntTop5RankingList');
+        const intGrid = $('ntIntervalGrid');
+        if (rankList) rankList.innerHTML = '<div class="col-span-full text-slate-400 py-2">Memuat & menghitung 100 sesi historis...</div>';
+        if (intGrid) intGrid.innerHTML = '<div class="col-span-full text-slate-400 py-2">Menghitung interval menit...</div>';
 
-        if (!list) return;
-        if (!logs.length) {
-          list.innerHTML = '<div class="text-slate-500 py-2">Belum ada catatan sesi.</div>';
-          return;
+        const bundle = await getNt1mAnd1hData(coin, forceRefresh);
+        updateNtSessionSummary();
+
+        const m1 = bundle.m1 || [];
+        const h1 = bundle.h1 || [];
+        const m1Map = new Map(m1.map(c => [c.t, c]));
+        const h1Map = new Map(h1.map(c => [c.t, c]));
+
+        let checkpoints = [];
+        let sessionStarts = [];
+        let isDaily = false;
+
+        if (dur === '5m') {
+          checkpoints = [1, 2, 3, 4];
+          const periodMs = 5 * 60000;
+          const latestStart = Math.floor(Date.now() / periodMs) * periodMs - periodMs;
+          for (let i = 0; i < 100; i++) sessionStarts.push(latestStart - i * periodMs);
+        } else if (dur === '15m') {
+          checkpoints = [2, 4, 6, 8, 10, 12, 14];
+          const periodMs = 15 * 60000;
+          const latestStart = Math.floor(Date.now() / periodMs) * periodMs - periodMs;
+          for (let i = 0; i < 100; i++) sessionStarts.push(latestStart - i * periodMs);
+        } else if (dur === '1h') {
+          checkpoints = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+          const periodMs = 60 * 60000;
+          const latestStart = Math.floor(Date.now() / periodMs) * periodMs - periodMs;
+          for (let i = 0; i < 100; i++) sessionStarts.push(latestStart - i * periodMs);
+        } else {
+          isDaily = true;
+          checkpoints = Array.from({ length: 23 }, (_, idx) => idx + 1);
+          const bounds = get23WibSessionBounds();
+          const latestClosedStart = bounds.startUtcMs - 24 * 3600000;
+          for (let i = 0; i < 100; i++) sessionStarts.push(latestClosedStart - i * 24 * 3600000);
         }
-        list.innerHTML = logs.map((item, idx) => `
-          <div class="flex items-center justify-between px-2.5 py-1.5 rounded bg-[#0b101b] border border-white/5">
-            <span>#${logs.length - idx} • <b>${item.coin}</b> (${item.dur}) • ${item.time}</span>
-            <span class="font-bold ${item.win ? 'text-emerald-400' : 'text-rose-400'}">${item.win ? 'BENAR ✔' : 'SALAH ✘'}</span>
-          </div>
-        `).join('');
+
+        const stats = checkpoints.map(cp => {
+          let validSessions = 0;
+          let matchClose = 0;
+          let naikCount = 0;
+          let turunCount = 0;
+
+          for (const st of sessionStarts) {
+            if (!isDaily) {
+              const durMins = dur === '5m' ? 5 : dur === '15m' ? 15 : 60;
+              const openC = m1Map.get(st);
+              const cpC = m1Map.get(st + (cp - 1) * 60000);
+              const closeC = m1Map.get(st + (durMins - 1) * 60000);
+              if (!openC || !cpC || !closeC) continue;
+
+              validSessions++;
+              const openP = openC.o;
+              const cpP = cpC.c;
+              const closeP = closeC.c;
+              const cpUp = cpP >= openP;
+              const closeUp = closeP >= openP;
+              if (cpUp) naikCount++; else turunCount++;
+              if (cpUp === closeUp) matchClose++;
+            } else {
+              const openC = h1Map.get(st);
+              const cpC = h1Map.get(st + (cp - 1) * 3600000);
+              const closeC = h1Map.get(st + 23 * 3600000);
+              if (!openC || !cpC || !closeC) continue;
+
+              validSessions++;
+              const openP = openC.o;
+              const cpP = cpC.c;
+              const closeP = closeC.c;
+              const cpUp = cpP >= openP;
+              const closeUp = closeP >= openP;
+              if (cpUp) naikCount++; else turunCount++;
+              if (cpUp === closeUp) matchClose++;
+            }
+          }
+
+          const accPct = validSessions > 0 ? (matchClose / validSessions) * 100 : 0;
+          const nPct = validSessions > 0 ? (naikCount / validSessions) * 100 : 50;
+          const tPct = validSessions > 0 ? (turunCount / validSessions) * 100 : 50;
+
+          let label = '';
+          if (!isDaily) {
+            label = `Menit ke-${cp}`;
+          } else {
+            const wibHour = (23 + cp) % 24;
+            label = `Jam ke-${cp} (${String(wibHour).padStart(2, '0')}:00 WIB)`;
+          }
+
+          return {
+            cp,
+            label,
+            validSessions,
+            matchClose,
+            accPct,
+            nPct,
+            tPct
+          };
+        });
+
+        const totalValid = stats[0]?.validSessions || 0;
+        const ranked = [...stats].sort((a, b) => b.accPct - a.accPct).slice(0, 5);
+
+        if ($('ntRankTitle')) {
+          $('ntRankTitle').textContent = `TOP 5 RANKING PERSENTASE ${isDaily ? 'JAM' : 'MENIT'} TERAKURAT — ${coin} (${dur.toUpperCase()} • ${totalValid} Sesi)`;
+        }
+        if ($('ntIntervalTitle')) {
+          const stepDesc = dur === '5m'
+            ? '4 Menit Sebelumnya (Menit 1–4)'
+            : dur === '15m'
+              ? 'Setiap 2 Menit (Menit 2, 4, 6, 8, 10, 12, 14)'
+              : dur === '1h'
+                ? 'Setiap 5 Menit (Menit 5–55)'
+                : 'Setiap 1 Jam (23:00 WIB → Close 23:00 WIB)';
+          $('ntIntervalTitle').textContent = `HASIL PER INTERVAL: ${stepDesc}`;
+        }
+        if ($('ntIntervalSubtitle')) {
+          $('ntIntervalSubtitle').textContent = `Sampel: ${totalValid} Sesi Historis • N = Naik | T = Turun`;
+        }
+
+        if (rankList) {
+          if (!totalValid) {
+            rankList.innerHTML = '<div class="col-span-full text-slate-500 py-2">Data candle historis belum cukup, klik Hitung Ulang.</div>';
+          } else {
+            rankList.innerHTML = ranked.map((item, idx) => `
+              <div class="p-2.5 rounded-xl bg-[#101622] border ${idx === 0 ? 'border-[#f0b90b]/60' : 'border-white/10'} space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${idx === 0 ? 'bg-[#f0b90b] text-black' : 'bg-white/10 text-slate-200'}">#${idx + 1}</span>
+                  <span class="font-mono font-extrabold text-sm text-emerald-400">${item.accPct.toFixed(1)}%</span>
+                </div>
+                <div class="font-bold text-white text-xs truncate">${item.label}</div>
+                <div class="text-[10px] text-slate-400 font-mono">Searah Close: ${item.matchClose}/${item.validSessions}</div>
+                <div class="flex items-center justify-between text-[10px] font-mono pt-0.5 border-t border-white/5">
+                  <span class="text-emerald-400">N: ${item.nPct.toFixed(0)}%</span>
+                  <span class="text-rose-400">T: ${item.tPct.toFixed(0)}%</span>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        if (intGrid) {
+          if (!totalValid) {
+            intGrid.innerHTML = '<div class="col-span-full text-slate-500 py-2">Menunggu data historis...</div>';
+          } else {
+            intGrid.innerHTML = stats.map(item => {
+              const domNaik = item.nPct >= item.tPct;
+              return `
+                <div class="p-2.5 rounded-xl bg-[#101622] border border-white/10 space-y-1.5">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="font-bold text-white text-[11px] truncate">${item.label}</span>
+                    <span class="font-mono font-bold text-[11px] text-[#f0b90b]">${item.accPct.toFixed(0)}%</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-rose-500/40 overflow-hidden flex">
+                    <div class="bg-emerald-400 h-full" style="width:${item.nPct.toFixed(1)}%"></div>
+                  </div>
+                  <div class="flex items-center justify-between text-[10px] font-mono">
+                    <span class="text-emerald-400 font-bold">N: ${item.nPct.toFixed(1)}%</span>
+                    <span class="text-rose-400 font-bold">T: ${item.tPct.toFixed(1)}%</span>
+                  </div>
+                  <div class="text-[10px] font-semibold ${domNaik ? 'text-emerald-300' : 'text-rose-300'}">
+                    Dominan: ${domNaik ? 'NAIK (N)' : 'TURUN (T)'}
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
       }
 
       // 10. MASTER CALL MUAK ULTIMATE GENERATOR
@@ -1219,10 +1463,19 @@ TP FINAL ${fmtPrice(tpFinal)}
         out.textContent = '';
 
         const fallbackSignal = buildLocalMuakSignal(state.activeCoin);
+        const keys = parseGeminiKeys(state.geminiKey);
 
-        if (!state.geminiKey) {
+        if (state.aiMode === 'local_only') {
           if (loading) loading.classList.add('hidden');
           out.textContent = fallbackSignal;
+          return;
+        }
+
+        if (!keys.length) {
+          if (loading) loading.classList.add('hidden');
+          out.textContent = state.aiMode === 'ai_only'
+            ? '⚠️ Gemini API Key belum diisi. Buka ⚙️ Pengaturan API untuk memasukkan API Key.'
+            : fallbackSignal;
           return;
         }
 
@@ -1230,25 +1483,68 @@ TP FINAL ${fmtPrice(tpFinal)}
           const prompt = `Buatkan sinyal trading Binance Futures format persis MASTER CALL MUAK ULTIMATE (Mode: ONE ENTRY, Valid 90 menit, Auto-Profile SL Anti-Jarum, TP1 proporsional ~0.8R ke kluster EMA99/Swing multi-TF, TP FINAL ~1.35R+) berdasarkan data teknikal nyata berikut:
 
 ${fallbackSignal}`;
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.25 }
-              })
-            }
-          );
-          const json = await res.json();
-          const aiText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const aiText = await callGeminiWithFallback(keys, state.geminiModel, prompt);
           if (loading) loading.classList.add('hidden');
-          out.textContent = aiText ? aiText.trim() : fallbackSignal;
+          if (aiText) {
+            out.textContent = aiText.trim();
+          } else {
+            out.textContent = state.aiMode === 'ai_only'
+              ? '⚠️ Gagal mendapat respons dari Gemini API (cek API Key / kuota / model di ⚙️ Pengaturan API).'
+              : fallbackSignal;
+          }
         } catch (e) {
           if (loading) loading.classList.add('hidden');
-          out.textContent = fallbackSignal;
+          out.textContent = state.aiMode === 'ai_only'
+            ? `⚠️ Error Gemini API: ${e.message || e}`
+            : fallbackSignal;
         }
+      }
+
+      function parseGeminiKeys(raw) {
+        if (!raw) return [];
+        return raw
+          .split(/[
+,;]+/)
+          .map(k => k.trim())
+          .filter(Boolean);
+      }
+
+      async function callGeminiWithFallback(keys, preferredModel, prompt) {
+        const models = Array.from(new Set([
+          preferredModel || 'gemini-2.5-flash',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+          'gemini-2.0-flash'
+        ]));
+        let lastErr = null;
+        for (const key of keys) {
+          for (const model of models) {
+            try {
+              const res = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { temperature: 0.25 }
+                  })
+                }
+              );
+              const json = await res.json();
+              if (!res.ok) {
+                lastErr = json?.error?.message || `HTTP ${res.status}`;
+                continue;
+              }
+              const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (txt && txt.trim()) return txt;
+            } catch (err) {
+              lastErr = err.message || String(err);
+            }
+          }
+        }
+        if (lastErr) throw new Error(lastErr);
+        return null;
       }
 
       // 11. EVENT BINDINGS
@@ -1256,6 +1552,9 @@ ${fallbackSignal}`;
         $('btnRefreshAll')?.addEventListener('click', () => {
           loadAllMarketData(state.activeCoin);
           connectRealtimeStreams(state.activeCoin, 0);
+          if (!$('viewNaikTurun')?.classList.contains('hidden')) {
+            renderNtAudit100(true);
+          }
         });
 
         $('btnGenerateSignal')?.addEventListener('click', generateMasterCall);
@@ -1288,46 +1587,25 @@ ${fallbackSignal}`;
           $('viewFutures')?.classList.add('hidden');
           $('tabNaikTurun').className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-[#f0b90b] text-black shadow-lg shadow-[#f0b90b]/10 transition flex items-center justify-center gap-2';
           $('tabFutures').className = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-[#131b2b] hover:bg-[#192338] text-slate-300 border border-white/10 transition flex items-center justify-center gap-2';
-          updateNaikTurunSessionBox();
-          renderNtLogs();
+          setNtCoin(state.ntCoin, false);
+          renderNtAudit100(false);
+        });
+
+        document.querySelectorAll('.nt-coin-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const c = btn.getAttribute('data-nt-coin') || 'BTCUSDT';
+            setNtCoin(c, true);
+          });
         });
 
         document.querySelectorAll('.nt-dur-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            state.ntDuration = btn.getAttribute('data-dur') || '1d';
-            document.querySelectorAll('.nt-dur-btn').forEach(b => {
-              const active = b.getAttribute('data-dur') === state.ntDuration;
-              b.className = active
-                ? 'nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f0b90b] text-black'
-                : 'nt-dur-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#161f30] text-slate-300 border border-white/10';
-            });
-            updateNaikTurunSessionBox();
+            const dur = btn.getAttribute('data-dur') || '5m';
+            setNtDuration(dur);
           });
         });
 
-        $('btnRunNaikTurun')?.addEventListener('click', runNaikTurunAnalysis);
-
-        $('btnLogWin')?.addEventListener('click', () => {
-          const wib = getWibNowParts();
-          state.ntLogs.unshift({ coin: state.activeCoin, dur: state.ntDuration, win: true, time: wib.text });
-          state.ntLogs = state.ntLogs.slice(0, 100);
-          safeStore.set('hc_v27_nt_logs', state.ntLogs);
-          renderNtLogs();
-        });
-
-        $('btnLogLoss')?.addEventListener('click', () => {
-          const wib = getWibNowParts();
-          state.ntLogs.unshift({ coin: state.activeCoin, dur: state.ntDuration, win: false, time: wib.text });
-          state.ntLogs = state.ntLogs.slice(0, 100);
-          safeStore.set('hc_v27_nt_logs', state.ntLogs);
-          renderNtLogs();
-        });
-
-        $('btnResetLog')?.addEventListener('click', () => {
-          state.ntLogs = [];
-          safeStore.set('hc_v27_nt_logs', []);
-          renderNtLogs();
-        });
+        $('btnRefreshNtAudit')?.addEventListener('click', () => renderNtAudit100(true));
 
         $('btnCloseAddCoin')?.addEventListener('click', () => $('modalAddCoin')?.classList.add('hidden'));
         $('btnConfirmAddCoin')?.addEventListener('click', () => {
@@ -1345,12 +1623,57 @@ ${fallbackSignal}`;
 
         $('btnOpenApiModal')?.addEventListener('click', () => {
           if ($('inputGeminiKey')) $('inputGeminiKey').value = state.geminiKey;
+          if ($('selectGeminiModel')) $('selectGeminiModel').value = state.geminiModel || 'gemini-2.5-flash';
+          if ($('selectAiMode')) $('selectAiMode').value = state.aiMode || 'auto';
+          const st = $('apiTestStatus');
+          if (st) { st.classList.add('hidden'); st.textContent = ''; }
           $('modalApi')?.classList.remove('hidden');
         });
         $('btnCloseApiModal')?.addEventListener('click', () => $('modalApi')?.classList.add('hidden'));
+        $('btnClearApiKey')?.addEventListener('click', () => {
+          if ($('inputGeminiKey')) $('inputGeminiKey').value = '';
+          state.geminiKey = '';
+          safeStore.set('hc_v27_gemini_key', '');
+          const st = $('apiTestStatus');
+          if (st) {
+            st.className = 'text-[11px] px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono block';
+            st.textContent = 'API Key dihapus.';
+          }
+        });
+        $('btnTestApiKey')?.addEventListener('click', async () => {
+          const keys = parseGeminiKeys($('inputGeminiKey')?.value || '');
+          const model = $('selectGeminiModel')?.value || 'gemini-2.5-flash';
+          const st = $('apiTestStatus');
+          if (!st) return;
+          st.classList.remove('hidden');
+          if (!keys.length) {
+            st.className = 'text-[11px] px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono block';
+            st.textContent = '❌ Masukkan minimal 1 Gemini API Key dulu.';
+            return;
+          }
+          st.className = 'text-[11px] px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono block';
+          st.textContent = `⏳ Menguji koneksi ke ${model}...`;
+          try {
+            const reply = await callGeminiWithFallback(keys, model, 'Balas singkat dengan kata OK saja.');
+            if (reply) {
+              st.className = 'text-[11px] px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-mono block';
+              st.textContent = `✅ Terhubung! Respons: ${reply.trim().slice(0, 60)}`;
+            } else {
+              st.className = 'text-[11px] px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono block';
+              st.textContent = '❌ Tidak ada respons valid dari API.';
+            }
+          } catch (err) {
+            st.className = 'text-[11px] px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono block';
+            st.textContent = `❌ Gagal: ${err.message || err}`;
+          }
+        });
         $('btnSaveApiKey')?.addEventListener('click', () => {
           state.geminiKey = ($('inputGeminiKey')?.value || '').trim();
+          state.geminiModel = $('selectGeminiModel')?.value || 'gemini-2.5-flash';
+          state.aiMode = $('selectAiMode')?.value || 'auto';
           safeStore.set('hc_v27_gemini_key', state.geminiKey);
+          safeStore.set('hc_v27_gemini_model', state.geminiModel);
+          safeStore.set('hc_v27_ai_mode', state.aiMode);
           $('modalApi')?.classList.add('hidden');
         });
 
@@ -1370,7 +1693,7 @@ ${fallbackSignal}`;
       document.querySelectorAll('.chart-symbol-label').forEach(el => { el.textContent = state.activeCoin; });
       renderCoinPills();
       bindEvents();
-      renderNtLogs();
+      setNtCoin(state.ntCoin, false);
       restoreSnapshot(state.activeCoin);
       loadAllMarketData(state.activeCoin);
       connectRealtimeStreams(state.activeCoin, 0);
