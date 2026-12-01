@@ -1484,8 +1484,42 @@ TP FINAL ${fmtPrice(tpFinal)}
         }
 
         try {
-          const prompt = `Buatkan sinyal trading Binance Futures format persis MASTER CALL MUAK ULTIMATE (Mode: ONE ENTRY, Valid 90 menit, Auto-Profile SL Anti-Jarum, TP1 proporsional ~0.8R ke kluster EMA99/Swing multi-TF, TP FINAL ~1.35R+) berdasarkan data teknikal nyata berikut:
+          const prompt = `Kamu adalah generator sinyal trading Binance Futures. Keluarkan HANYA hasil akhir sinyal trading yang rapi, bersih, dan langsung pakai tanpa menampilkan proses berpikir, catatan langkah, checklist, atau penjelasan meta.
 
+Gunakan format persis seperti ini (sesuaikan angka dan arah LONG/SHORT dengan data):
+🧠 MASTER CALL MUAK ULTIMATE – ${state.activeCoin}
+Mode: ONE ENTRY
+⏱ Valid 90 menit • Auto-Profile SL (${!['BTCUSDT', 'ETHUSDT'].includes(state.activeCoin) ? 'High-Beta Buffer' : 'Major Asset Buffer'}) • Real Market Structure
+TF digunakan: 5M – 15M – 30M – 1H
+
+BIAS
+[LONG 🟢 / SHORT 🔴]
+
+Alasan kuat:
+- [ringkasan harga realtime, 24H high/low, struktur EMA & RSI multi-TF]
+
+ONE ENTRY
+📌 Entry [Long/Short]: [harga]
+
+SL – AUTO-PROFILE MUAK
+📌 SL MUAK Ultimate: [harga] (Buffer di balik struktur swing)
+
+TAKE PROFIT
+📌 TP1: [harga] (Target struktur kluster multi-TF ~0.8R)
+📌 TP FINAL: [harga] (Target mean reversion lanjutan ~1.4R)
+
+RISK–REWARD
+- Risk: [nilai] | Reward TP1: [nilai] | Reward TP FINAL: [nilai] (RR 1 : [rasio])
+- Amankan sebagian & geser SL ke BEP begitu TP1 tersentuh.
+
+🚀 FINAL SIGNAL — ${state.activeCoin} (MUAK ULTIMATE)
+[LONG/SHORT] [entry]
+SL [sl]
+TP1 [tp1]
+TP FINAL [tp final]
+⏱ Valid 90 menit
+
+Data teknikal acuan:
 ${fallbackSignal}`;
           const aiText = await callGeminiWithFallback(keys, state.geminiModel, prompt);
           if (loading) loading.classList.add('hidden');
