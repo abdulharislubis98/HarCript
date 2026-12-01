@@ -122,8 +122,12 @@
           </div>
         </div>
 
-        <!-- Right Controls: Refresh & Pengaturan API -->
+        <!-- Right Controls: Live WIB Clock, Refresh & Pengaturan API -->
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div class="px-2.5 py-1.5 rounded-lg bg-hc-card border border-hc-border flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-hc-cyan live-dot"></span>
+            <span id="hdrWibClock" class="font-num text-[11px] sm:text-xs font-extrabold text-hc-gold">--:--:-- WIB</span>
+          </div>
           <button id="btnManualRefresh" type="button" onclick="handleManualRefresh()" title="Refresh Data" class="p-2 rounded-lg bg-hc-card hover:bg-hc-elevated border border-hc-border text-white transition active:scale-95">
             <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -268,12 +272,18 @@
             </p>
           </div>
 
-          <!-- Session Duration Selector (5m, 15m, 1h, 1d) -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="px-2.5 py-1.5 rounded-xl bg-hc-bg border border-hc-border flex items-center gap-1.5">
+              <span class="text-[10px] font-bold text-hc-sub">WIB</span>
+              <span id="ntWibClock" class="font-num text-xs font-extrabold text-hc-gold">--:--:-- WIB</span>
+            </div>
+            <!-- Session Duration Selector (5m, 15m, 1h, 1d) -->
           <div class="grid grid-cols-4 gap-1 bg-hc-bg p-1 rounded-xl border border-hc-border">
             <button type="button" onclick="selectNtDuration('5m')" id="ntDur_5m" class="nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-extrabold transition bg-hc-gold text-black">5 Menit</button>
             <button type="button" onclick="selectNtDuration('15m')" id="ntDur_15m" class="nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white">15 Menit</button>
             <button type="button" onclick="selectNtDuration('1h')" id="ntDur_1h" class="nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white">1 Jam</button>
             <button type="button" onclick="selectNtDuration('1d')" id="ntDur_1d" class="nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white">1 Hari</button>
+          </div>
           </div>
         </div>
 
@@ -480,7 +490,11 @@
       lastGeneratedSignalText: '',
       isRefreshing: false,
       refreshTimer: null,
+      tickerPollTimer: null,
       clockTimer: null,
+      priceWs: null,
+      wsSymbol: '',
+      wsReconnectTimer: null,
       resizeObserver: null,
       activeAbortController: null,
       analysisCancelled: false,
@@ -943,12 +957,162 @@
     }
 
     // =========================================================================
-    // 5. MARKET DATA FETCHING (FAPI -> SPOT -> VISION -> SYNTHETIC)
+    // 5. MARKET DATA FETCHING & LIVE 1s WEBSOCKET (@markPrice@1s + @miniTicker)
     // =========================================================================
+    function formatWibTime(ms, includeSeconds = true) {
+      const opts = {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      };
+      if (includeSeconds) opts.second = '2-digit';
+      return new Intl.DateTimeFormat('id-ID', opts).format(new Date(ms)).replace(/\./g, ':') + ' WIB';
+    }
+
+    function updateWibClocks() {
+      const nowStr = formatWibTime(Date.now(), true);
+      const hdrClock = document.getElementById('hdrWibClock');
+      const ntClock = document.getElementById('ntWibClock');
+      if (hdrClock) hdrClock.textContent = nowStr;
+      if (ntClock) ntClock.textContent = nowStr;
+    }
+
+    function applyLivePriceTick(newLast, newMark = null, high24 = null, low24 = null, open24 = null) {
+      const last = Number(newLast);
+      if (!isFinite(last) || last <= 0) return;
+
+      state.ticker.lastPrice = last;
+      if (newMark !== null && isFinite(Number(newMark)) && Number(newMark) > 0) {
+        state.ticker.markPrice = Number(newMark);
+      } else if (!state.ticker.markPrice) {
+        state.ticker.markPrice = last;
+      }
+      if (high24 !== null && isFinite(Number(high24)) && Number(high24) > 0) {
+        state.ticker.highPrice = Number(high24);
+      }
+      if (low24 !== null && isFinite(Number(low24)) && Number(low24) > 0) {
+        state.ticker.lowPrice = Number(low24);
+      }
+      if (open24 !== null && isFinite(Number(open24)) && Number(open24) > 0) {
+        state.ticker.priceChangePercent = ((last - Number(open24)) / Number(open24)) * 100;
+      }
+
+      updateHeaderTickerUI();
+
+      // Update live last candle close in Futures charts & re-render smoothly
+      if (state.mode === 'futures') {
+        let updatedAny = false;
+        SCALPER_TFS.forEach(tf => {
+          const tfData = state.chartsData[tf];
+          if (tfData && Array.isArray(tfData.candles) && tfData.candles.length > 0) {
+            const c = tfData.candles[tfData.candles.length - 1];
+            c.close = last;
+            if (last > c.high) c.high = last;
+            if (last < c.low) c.low = last;
+            updatedAny = true;
+          }
+        });
+        if (updatedAny) renderAllFuturesCharts();
+      } else if (state.mode === 'naikturun') {
+        const cacheKey = `${state.ntSymbol}_${state.ntDuration}`;
+        const entry = state.ntCache[cacheKey];
+        if (entry && entry.audit) {
+          entry.audit.activeCurrent = last;
+          updateLiveSessionHeader(entry.audit);
+        }
+      }
+    }
+
+    function connectBinanceLiveStream(symbol) {
+      const cleanSym = String(symbol || '').toLowerCase();
+      if (!cleanSym) return;
+      if (state.priceWs && state.wsSymbol === cleanSym && state.priceWs.readyState <= 1) {
+        return;
+      }
+
+      if (state.wsReconnectTimer) {
+        clearTimeout(state.wsReconnectTimer);
+        state.wsReconnectTimer = null;
+      }
+      if (state.priceWs) {
+        try {
+          state.priceWs.onclose = null;
+          state.priceWs.onerror = null;
+          state.priceWs.close();
+        } catch (e) {}
+        state.priceWs = null;
+      }
+
+      state.wsSymbol = cleanSym;
+      const wsUrl = `wss://fstream.binance.com/stream?streams=${cleanSym}@markPrice@1s/${cleanSym}@miniTicker`;
+
+      try {
+        const ws = new WebSocket(wsUrl);
+        state.priceWs = ws;
+
+        ws.onopen = () => {
+          updateConnBadge('fapi', 'Live WS 1s Binance Futures • 172c');
+        };
+
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            const stream = msg.stream || '';
+            const d = msg.data || msg;
+            if (stream.includes('@markPrice')) {
+              const mark = parseFloat(d.p);
+              if (isFinite(mark) && mark > 0) {
+                state.ticker.markPrice = mark;
+                const markEl = document.getElementById('hdrMarkPrice');
+                if (markEl) markEl.textContent = formatPrice(mark);
+                if (state.mode === 'futures') renderAllFuturesCharts();
+              }
+            } else if (stream.includes('@miniTicker') || d.e === '24hrMiniTicker') {
+              const last = parseFloat(d.c);
+              const hi = parseFloat(d.h);
+              const lo = parseFloat(d.l);
+              const op = parseFloat(d.o);
+              if (isFinite(last) && last > 0) {
+                applyLivePriceTick(last, null, hi, lo, op);
+              }
+            }
+          } catch (e) {}
+        };
+
+        ws.onerror = () => {};
+
+        ws.onclose = () => {
+          if (state.wsSymbol === cleanSym) {
+            state.wsReconnectTimer = setTimeout(() => {
+              connectBinanceLiveStream(symbol);
+            }, 2500);
+          }
+        };
+      } catch (e) {}
+    }
+
+    async function pollFastLivePrice(symbol) {
+      try {
+        const [pRes, mRes] = await Promise.all([
+          fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`, 2500).catch(() => null),
+          fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol}`, 2500).catch(() => null)
+        ]);
+        const last = pRes && pRes.price ? parseFloat(pRes.price) : NaN;
+        const mark = mRes && mRes.markPrice ? parseFloat(mRes.markPrice) : null;
+        if (isFinite(last) && last > 0) {
+          applyLivePriceTick(last, mark);
+        } else if (state.apiSource === 'synthetic' && state.ticker.lastPrice > 0) {
+          const jitter = state.ticker.lastPrice * (1 + (Math.random() - 0.5) * 0.0004);
+          applyLivePriceTick(jitter, jitter * 1.0001);
+        }
+      } catch (e) {}
+    }
+
     function generateSyntheticKlines(symbol, interval, limit) {
       const stepMs = TF_MS_MAP[interval] || 60000;
       const now = Date.now();
-      const alignedNow = Math.floor(now / stepMs) * stepMs;
+      const alignedNow = getSessionWindowMs(now, interval).start;
       let price = BASE_PRICES[symbol] || 100;
       let seed = symbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0) + limit + stepMs;
       const rand = () => {
@@ -1115,6 +1279,46 @@
       renderAllFuturesCharts();
     }
 
+    async function fetchFastActiveSession(symbol, durationKey) {
+      const cfg = NT_CONFIG[durationKey];
+      const win = getSessionWindowMs(Date.now(), durationKey);
+      const barsNeeded = cfg.stepsPerSession + 2;
+      try {
+        const subBars = await fetchKlines(symbol, cfg.subInterval, barsNeeded);
+        const activeBars = subBars.filter(b => b.openTime >= win.start && b.openTime < win.end);
+        const activeOpen = activeBars.length > 0
+          ? activeBars[0].open
+          : (state.ticker.lastPrice || BASE_PRICES[symbol] || 100);
+        const activeCurrent = state.ticker.lastPrice ||
+          (activeBars.length > 0 ? activeBars[activeBars.length - 1].close : activeOpen);
+
+        const quickAudit = {
+          symbol,
+          durationKey,
+          cfg,
+          sessionCount: 100,
+          currentSessionStart: win.start,
+          currentSessionEnd: win.end,
+          activeOpen,
+          activeCurrent,
+          checkpoints: [],
+          isQuickPreview: true
+        };
+        const cacheKey = `${symbol}_${durationKey}`;
+        if (!state.ntCache[cacheKey]) {
+          state.ntCache[cacheKey] = { audit: quickAudit, timestamp: 0 };
+        } else {
+          state.ntCache[cacheKey].audit.currentSessionStart = win.start;
+          state.ntCache[cacheKey].audit.currentSessionEnd = win.end;
+          state.ntCache[cacheKey].audit.activeOpen = activeOpen;
+          state.ntCache[cacheKey].audit.activeCurrent = activeCurrent;
+        }
+        if (state.ntSymbol === symbol && state.ntDuration === durationKey) {
+          updateLiveSessionHeader(state.ntCache[cacheKey].audit);
+        }
+      } catch (e) {}
+    }
+
     async function refreshNaikTurunData(forceFetch = false) {
       const sym = state.ntSymbol;
       const dur = state.ntDuration;
@@ -1122,15 +1326,21 @@
       const cached = state.ntCache[cacheKey];
       const container = document.getElementById('ntAuditContent');
 
-      if (!forceFetch && cached && (Date.now() - cached.timestamp < 30000)) {
+      // 1. Immediately populate active session Open, Harga Sekarang, NAIK/TURUN & timer
+      // without waiting for the 100-session historical audit!
+      const fastPromise = fetchFastActiveSession(sym, dur);
+
+      if (!forceFetch && cached && !cached.audit.isQuickPreview && (Date.now() - cached.timestamp < 30000)) {
+        await fastPromise;
         renderNaikTurunUI(cached.audit);
         return;
       }
 
-      if (forceFetch && container && !cached) {
-        container.innerHTML = `<div class="bg-hc-card border border-hc-border rounded-xl p-8 text-center text-xs font-bold text-slate-300 animate-pulse">Mengaudit data historis 100 sesi terakhir untuk ${sym}...</div>`;
+      if (container && (!cached || cached.audit.isQuickPreview)) {
+        container.innerHTML = `<div class="bg-hc-card border border-hc-border rounded-xl p-8 text-center text-xs font-bold text-slate-300 animate-pulse">Mengaudit data historis 100 sesi terakhir untuk ${sym} (${dur.toUpperCase()})...</div>`;
       }
 
+      await fastPromise;
       const audit = await computeNaikTurunAudit(dur);
       if (state.ntSymbol !== sym || state.ntDuration !== dur) return;
       state.ntCache[cacheKey] = { audit, timestamp: Date.now() };
@@ -1138,16 +1348,18 @@
     }
 
     async function refreshAllData(forceFull = false) {
+      const sym = getActiveSymbol();
+      connectBinanceLiveStream(sym);
+
       if (state.isRefreshing && !forceFull) return;
       state.isRefreshing = true;
-      const sym = getActiveSymbol();
 
       try {
-        await fetchTickerData(sym);
         if (state.mode === 'futures') {
-          await refreshFuturesData();
+          await Promise.all([fetchTickerData(sym), refreshFuturesData()]);
         } else {
-          await refreshNaikTurunData(forceFull);
+          // Run ticker & Naik/Turun active session in parallel so Open & Harga Sekarang appear immediately
+          await Promise.all([fetchTickerData(sym), refreshNaikTurunData(forceFull)]);
         }
       } finally {
         state.isRefreshing = false;
@@ -2632,6 +2844,23 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
       }
     };
 
+    /**
+     * Computes aligned session [start, end) timestamps.
+     * For '1d', cycle runs 23:00 WIB -> 23:00 WIB (which equals 16:00 UTC -> 16:00 UTC).
+     */
+    function getSessionWindowMs(tsMs, durationKey) {
+      const stepMs = TF_MS_MAP[durationKey] || (5 * 60 * 1000);
+      if (durationKey === '1d') {
+        // 23:00 WIB (UTC+7) == 16:00 UTC
+        const offsetMs = 16 * 60 * 60 * 1000;
+        const shifted = tsMs - offsetMs;
+        const start = Math.floor(shifted / stepMs) * stepMs + offsetMs;
+        return { start, end: start + stepMs };
+      }
+      const start = Math.floor(tsMs / stepMs) * stepMs;
+      return { start, end: start + stepMs };
+    }
+
     async function fetchHistoricalSubCandlesForAudit(symbol, subInterval, neededBars) {
       let collected = [];
       let endTime = undefined;
@@ -2678,20 +2907,22 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
 
       const buckets = new Map();
       bars.forEach(b => {
-        const sessionStart = Math.floor(b.openTime / cfg.sessionMs) * cfg.sessionMs;
+        const sessionStart = getSessionWindowMs(b.openTime, durationKey).start;
         if (!buckets.has(sessionStart)) buckets.set(sessionStart, []);
         buckets.get(sessionStart).push(b);
       });
 
       const sortedStarts = Array.from(buckets.keys()).sort((a, b) => a - b);
       const nowMs = Date.now();
-      const currentSessionStart = Math.floor(nowMs / cfg.sessionMs) * cfg.sessionMs;
+      const currentWin = getSessionWindowMs(nowMs, durationKey);
+      const currentSessionStart = currentWin.start;
 
       const completedSessions = [];
       for (const sStart of sortedStarts) {
         if (sStart >= currentSessionStart) continue;
         const list = buckets.get(sStart);
         if (list && list.length === cfg.stepsPerSession) {
+          list.sort((a, b) => a.openTime - b.openTime);
           completedSessions.push({
             start: sStart,
             bars: list,
@@ -2704,7 +2935,7 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
       const last100 = completedSessions.slice(-100);
       const totalSessions = last100.length || 1;
 
-      const activeBars = buckets.get(currentSessionStart) || [];
+      const activeBars = (buckets.get(currentSessionStart) || []).sort((a, b) => a.openTime - b.openTime);
       const activeOpen = activeBars.length > 0 ? activeBars[0].open : (state.ticker.lastPrice || BASE_PRICES[symbol] || 100);
       const activeCurrent = state.ticker.lastPrice || (activeBars.length > 0 ? activeBars[activeBars.length - 1].close : activeOpen);
 
@@ -2740,11 +2971,14 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
         const isPassed = nowMs >= cpCloseTime && activeBars.length >= k;
         const liveBarClose = isPassed ? activeBars[k - 1].close : null;
         const liveDir = isPassed ? (liveBarClose >= activeOpen ? 'NAIK' : 'TURUN') : null;
+        const cpLabel = durationKey === '1d'
+          ? formatWibTime(cpCloseTime, false)
+          : `${cfg.stepUnitLabel}${minuteOrHourNum}`;
 
         checkpoints.push({
           stepIndex: k,
           displayValue: minuteOrHourNum,
-          label: `${cfg.stepUnitLabel}${minuteOrHourNum}`,
+          label: cpLabel,
           totalAcc,
           upAcc,
           downAcc,
@@ -2760,7 +2994,7 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
         cfg,
         sessionCount: last100.length,
         currentSessionStart,
-        currentSessionEnd: currentSessionStart + cfg.sessionMs,
+        currentSessionEnd: currentWin.end,
         activeOpen,
         activeCurrent,
         checkpoints
@@ -2768,8 +3002,7 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
     }
 
     function formatSessionClock(ms) {
-      const d = new Date(ms);
-      return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      return formatWibTime(ms, false);
     }
 
     function updateLiveSessionHeader(audit) {
@@ -2796,11 +3029,14 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
         dirEl.className = `font-num text-xs font-extrabold ${isUp ? 'text-hc-green' : 'text-hc-red'}`;
       }
       if (tmrEl) {
-        const elMin = Math.floor(elapsedMs / 60000);
-        const elSec = Math.floor((elapsedMs % 60000) / 1000);
-        const remMin = Math.floor(remainMs / 60000);
-        const remSec = Math.floor((remainMs % 60000) / 1000);
-        tmrEl.textContent = `${String(elMin).padStart(2, '0')}:${String(elSec).padStart(2, '0')} / -${String(remMin).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
+        const formatHMS = (ms) => {
+          const totalSec = Math.floor(Math.max(0, ms) / 1000);
+          const hrs = Math.floor(totalSec / 3600);
+          const mins = Math.floor((totalSec % 3600) / 60);
+          const secs = totalSec % 60;
+          return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        };
+        tmrEl.textContent = `${formatHMS(elapsedMs)} / ${formatHMS(remainMs)}`;
       }
     }
 
@@ -2826,7 +3062,7 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
           ? 'Rincian Interval Tetap Tiap 2 Menit (Menit ke-2 s/d 14)'
           : dur === '1h'
             ? 'Rincian Interval Tetap Tiap 5 Menit (Menit ke-5 s/d 55)'
-            : 'Rincian Interval Tetap Tiap 1 Jam (Jam ke-1 s/d 23)';
+            : 'Rincian Interval Tetap Tiap 1 Jam (Siklus 23:00 WIB → 23:00 WIB • 00:00 s/d 22:00 WIB)';
 
       const intervalSubtitle = dur === '5m'
         ? 'Cek arah penutupan menit ke-1 s/d ke-4 saat ini (NAIK / TURUN), lalu lihat probabilitas N (jika Naik) atau T (jika Turun) dari 100 sesi terakhir.'
@@ -2834,7 +3070,7 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
           ? 'Cek arah penutupan kelipatan 2 menit saat ini (NAIK / TURUN), lalu lihat angka N (jika Naik) atau T (jika Turun) dari 100 sesi terakhir.'
           : dur === '1h'
             ? 'Cek arah penutupan kelipatan 5 menit saat ini (NAIK / TURUN), lalu lihat probabilitas N atau T dari 100 sesi terakhir.'
-            : 'Cek arah penutupan tiap jam saat ini (NAIK / TURUN), lalu lihat probabilitas N atau T dari 100 sesi terakhir.';
+            : 'Siklus 1 Hari close jam 23:00 WIB: cek arah penutupan tiap jam saat ini (NAIK / TURUN), lalu lihat probabilitas N atau T dari 100 sesi terakhir.';
 
       container.innerHTML = `
         <!-- TOP 5 RANKING WAKTU TERTINGGI -->
@@ -2954,13 +3190,19 @@ Keluarkan HANYA satu objek JSON valid (tanpa teks tambahan di luar JSON, tanpa n
         initDurBtn.className = 'nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-extrabold transition bg-hc-gold text-black';
       }
 
+      updateWibClocks();
       await refreshAllData(true);
 
       state.refreshTimer = setInterval(() => {
         refreshAllData(false);
       }, 5000);
 
+      state.tickerPollTimer = setInterval(() => {
+        pollFastLivePrice(getActiveSymbol());
+      }, 1000);
+
       state.clockTimer = setInterval(() => {
+        updateWibClocks();
         if (state.mode === 'naikturun') {
           const cacheKey = `${state.ntSymbol}_${state.ntDuration}`;
           if (state.ntCache[cacheKey]) {
