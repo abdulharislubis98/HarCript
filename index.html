@@ -1503,8 +1503,7 @@ ${fallbackSignal}`;
       function parseGeminiKeys(raw) {
         if (!raw) return [];
         return raw
-          .split(/[
-,;]+/)
+          .split(/[\n,;]+/)
           .map(k => k.trim())
           .filter(Boolean);
       }
