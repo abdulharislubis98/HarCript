@@ -339,7 +339,6 @@ AIzaSy... (opsional key cadangan)" class="w-full px-3 py-2 rounded-xl bg-[#090d1
           <label class="text-[11px] font-semibold text-slate-300 block">Model Utama</label>
           <select id="selectGeminiModel" class="w-full px-2.5 py-2 rounded-xl bg-[#090d16] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#f0b90b]">
             <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-            <option value="gemini-3.8-pro">gemini-3.8-pro</option>
             <option value="gemini-2.5-flash">gemini-2.5-flash</option>
           </select>
         </div>
@@ -1513,16 +1512,38 @@ ${fallbackSignal}`;
           .filter(Boolean);
       }
 
+      async function listAvailableModels(key) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+            { cache: 'no-store' }
+          );
+          const json = await res.json();
+          if (!res.ok || !Array.isArray(json?.models)) return [];
+          return json.models
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => String(m.name || '').replace(/^models\//, ''))
+            .filter(Boolean);
+        } catch (e) {
+          return [];
+        }
+      }
+
       async function callGeminiWithFallback(keys, preferredModel, prompt) {
-        const models = Array.from(new Set([
+        const baseModels = Array.from(new Set([
           preferredModel || 'gemini-3.8-flash',
           'gemini-3.8-flash',
-          'gemini-3.8-pro',
           'gemini-2.5-flash'
         ]));
         const errors = [];
         for (const key of keys) {
-          for (const model of models) {
+          const available = await listAvailableModels(key);
+          const candidates = Array.from(new Set([
+            ...baseModels,
+            ...available
+          ])).filter(m => m !== 'gemini-3.8-pro' && m !== 'gemini-2.0-flash');
+
+          for (const model of candidates) {
             try {
               const res = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
@@ -1549,7 +1570,8 @@ ${fallbackSignal}`;
           }
         }
         if (errors.length) {
-          throw new Error(errors[0]);
+          const non404 = errors.find(e => !/not found|not supported/i.test(e));
+          throw new Error(non404 || errors[0]);
         }
         return null;
       }
@@ -1628,9 +1650,22 @@ ${fallbackSignal}`;
           selectCoin(val);
         });
 
-        $('btnOpenApiModal')?.addEventListener('click', () => {
+        $('btnOpenApiModal')?.addEventListener('click', async () => {
           if ($('inputGeminiKey')) $('inputGeminiKey').value = state.geminiKey;
-          if ($('selectGeminiModel')) $('selectGeminiModel').value = state.geminiModel || 'gemini-3.8-flash';
+          const sel = $('selectGeminiModel');
+          if (sel) {
+            const keys = parseGeminiKeys(state.geminiKey);
+            if (keys.length) {
+              const liveModels = await listAvailableModels(keys[0]);
+              const filtered = liveModels.filter(m => !/embedding|imagen|veo|audio|tts|aqa/i.test(m));
+              if (filtered.length) {
+                const merged = Array.from(new Set(['gemini-3.8-flash', ...filtered]));
+                sel.innerHTML = merged.map(m => `<option value="${m}">${m}</option>`).join('');
+              }
+            }
+            const target = (state.geminiModel && state.geminiModel !== 'gemini-3.8-pro') ? state.geminiModel : 'gemini-3.8-flash';
+            sel.value = Array.from(sel.options).some(o => o.value === target) ? target : (sel.options[0]?.value || 'gemini-3.8-flash');
+          }
           if ($('selectAiMode')) $('selectAiMode').value = state.aiMode || 'auto';
           const st = $('apiTestStatus');
           if (st) { st.classList.add('hidden'); st.textContent = ''; }
