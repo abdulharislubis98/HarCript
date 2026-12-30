@@ -1,22 +1,22 @@
 {
-  "name": "HarCript v2.7 — MASTER CALL MUAK ULTIMATE",
-  "short_name": "HarCript v2.7",
-  "description": "Crypto futures scalper 172c 4-TF (5m, 15m, 30m, 1h), MASTER CALL MUAK ULTIMATE signal engine, and Naik / Turun 100-session audit PWA.",
+  "name": "HarCript v3.0 — MUAK ULTIMATE PRO",
+  "short_name": "HarCript v3.0",
+  "description": "Crypto futures scalper 172c 4-TF (5m, 15m, 30m, 1h), instant ATR-calibrated MASTER CALL MUAK ULTIMATE, interactive chart overlay, position calculator, signal history, and 100-session Naik / Turun audit PWA.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#090d16",
-  "theme_color": "#f0b90b",
+  "background_color": "#0B0E11",
+  "theme_color": "#0B0E11",
   "icons": [
     {
-      "src": "icons/icon-192x192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-512x512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

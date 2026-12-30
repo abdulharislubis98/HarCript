@@ -1,0 +1,2463 @@
+(function () {
+  'use strict';
+
+  const Q = window.HarCriptQuant;
+  const C = window.HarCriptChart;
+
+  // =========================================================================
+  // 1. CONSTANTS & SAFE STORAGE STATE
+  // =========================================================================
+  const DEFAULT_FUTURES_PAIRS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'INITUSDT'];
+  const NAIK_TURUN_PAIRS = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT'];
+  const SCALPER_TFS = Q.SCALPER_TFS;
+  const VISIBLE_CANDLES = Q.VISIBLE_CANDLES;
+  const FETCH_CANDLES = Q.FETCH_CANDLES;
+  const SIGNAL_EXPIRY_MS = 90 * 60 * 1000;
+  const MAX_HISTORY = 30;
+  const HOST_COOLDOWN_MS = 60 * 1000;
+
+  const BASE_PRICES = {
+    BTCUSDT: 68500,
+    ETHUSDT: 2450,
+    BNBUSDT: 615,
+    SOLUSDT: 168,
+    XRPUSDT: 0.62,
+    INITUSDT: 0.45,
+    DOGEUSDT: 0.165,
+    SUIUSDT: 2.15,
+    PEPEUSDT: 0.0000105,
+    ADAUSDT: 0.42,
+    AVAXUSDT: 28.5,
+    LINKUSDT: 13.8
+  };
+
+  const NT_CONFIG = {
+    '5m': { sessionMs: 5 * 60 * 1000, subInterval: '1m', subMs: 60 * 1000, stepsPerSession: 5, stepUnitLabel: 'Menit ke-' },
+    '15m': { sessionMs: 15 * 60 * 1000, subInterval: '1m', subMs: 60 * 1000, stepsPerSession: 15, stepUnitLabel: 'Menit ke-' },
+    '1h': { sessionMs: 60 * 60 * 1000, subInterval: '5m', subMs: 5 * 60 * 1000, stepsPerSession: 12, stepUnitLabel: 'Menit ke-' },
+    '1d': { sessionMs: 24 * 60 * 60 * 1000, subInterval: '1h', subMs: 60 * 60 * 1000, stepsPerSession: 24, stepUnitLabel: 'Jam ke-' }
+  };
+
+  function safeGetStorage(key, fallback) {
+    try {
+      const val = localStorage.getItem(key);
+      return val !== null ? val : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function safeSetStorage(key, val) {
+    try {
+      localStorage.setItem(key, val);
+    } catch (e) {}
+  }
+
+  function isNonTextGeminiModel(id) {
+    const lower = String(id || '').toLowerCase();
+    return (
+      lower.includes('image') ||
+      lower.includes('imagen') ||
+      lower.includes('tts') ||
+      lower.includes('robotics') ||
+      lower.includes('computer-use') ||
+      lower.includes('embedding') ||
+      lower.includes('aqa') ||
+      lower.includes('veo') ||
+      lower.includes('audio')
+    );
+  }
+
+  function normalizeGeminiModel(rawModel) {
+    const clean = String(rawModel || '').replace(/^models\//i, '').trim();
+    if (
+      !clean ||
+      isNonTextGeminiModel(clean) ||
+      clean === 'gemini-3.0-flash' ||
+      clean === 'gemini-2.0-flash' ||
+      clean === 'gemini-1.5-flash'
+    ) {
+      return 'gemini-2.5-flash';
+    }
+    return clean;
+  }
+
+  let savedFuturesPairs = [...DEFAULT_FUTURES_PAIRS];
+  try {
+    const parsed = JSON.parse(safeGetStorage('harcrypt_futures_pairs', 'null'));
+    if (Array.isArray(parsed) && parsed.length > 0) savedFuturesPairs = parsed;
+  } catch (e) {}
+
+  let savedHistory = [];
+  try {
+    const parsedHist = JSON.parse(safeGetStorage('harcrypt_signal_history', '[]'));
+    if (Array.isArray(parsedHist)) savedHistory = parsedHist.slice(0, MAX_HISTORY);
+  } catch (e) {}
+
+  let savedCalc = { marginUsdt: 100, riskPct: 2, leverage: 10 };
+  try {
+    const parsedCalc = JSON.parse(safeGetStorage('harcrypt_pos_calc', 'null'));
+    if (parsedCalc && typeof parsedCalc === 'object') {
+      savedCalc = {
+        marginUsdt: Number(parsedCalc.marginUsdt) || 100,
+        riskPct: Number(parsedCalc.riskPct) || 2,
+        leverage: Number(parsedCalc.leverage) || 10
+      };
+    }
+  } catch (e) {}
+
+  const initialFuturesSym = safeGetStorage('harcrypt_futures_symbol', savedFuturesPairs[0] || 'BTCUSDT');
+  const validInitialFuturesSym = savedFuturesPairs.includes(initialFuturesSym)
+    ? initialFuturesSym
+    : (savedFuturesPairs[0] || 'BTCUSDT');
+
+  const initialNtSym = safeGetStorage('harcrypt_nt_symbol', 'BTCUSDT');
+  const validInitialNtSym = NAIK_TURUN_PAIRS.includes(initialNtSym) ? initialNtSym : 'BTCUSDT';
+
+  const savedNtDur = safeGetStorage('harcrypt_nt_dur', '5m');
+  const validInitialNtDur = ['5m', '15m', '1h', '1d'].includes(savedNtDur) ? savedNtDur : '5m';
+
+  const savedChartLayout = safeGetStorage('harcrypt_chart_layout', '');
+  const initialChartLayout = (savedChartLayout === 'single' || savedChartLayout === 'grid')
+    ? savedChartLayout
+    : (window.innerWidth < 1024 ? 'single' : 'grid');
+
+  const savedActiveTf = safeGetStorage('harcrypt_active_tf', '15m');
+  const initialActiveTf = SCALPER_TFS.includes(savedActiveTf) ? savedActiveTf : '15m';
+
+  const state = {
+    mode: 'futures',
+    futuresSymbol: validInitialFuturesSym,
+    chartsSymbol: '',
+    ntSymbol: validInitialNtSym,
+    futuresPairs: savedFuturesPairs,
+    ntDuration: validInitialNtDur,
+    chartLayout: initialChartLayout,
+    activeTf: initialActiveTf,
+    showSignalOverlay: safeGetStorage('harcrypt_show_overlay', '1') !== '0',
+    apiKey: safeGetStorage('harcrypt_gemini_key', safeGetStorage('hc_gemini_key', '')),
+    geminiModel: normalizeGeminiModel(safeGetStorage('harcrypt_gemini_model', 'gemini-2.5-flash')),
+    availableModels: [],
+    apiSource: 'fapi',
+    lastWorkingHost: safeGetStorage('harcrypt_working_host', 'fapi'),
+    hostFailUntil: { fapi: 0, spot: 0, vision: 0 },
+    lastGeneratedSignalText: '',
+    activeSignal: null,
+    activeSignalHistoryId: null,
+    signalHistory: savedHistory,
+    posCalc: savedCalc,
+    crosshairIdx: { '5m': null, '15m': null, '30m': null, '1h': null },
+    isRefreshing: false,
+    isAnalyzing: false,
+    refreshTimer: null,
+    tickerPollTimer: null,
+    clockTimer: null,
+    priceWs: null,
+    wsSymbol: '',
+    wsReconnectTimer: null,
+    resizeObserver: null,
+    activeAbortController: null,
+    analysisCancelled: false,
+    paintTimer: null,
+    lastPaintAt: 0,
+    ticker: {
+      lastPrice: 0,
+      markPrice: 0,
+      priceChangePercent: 0,
+      highPrice: 0,
+      lowPrice: 0
+    },
+    futuresMeta: {
+      fundingRate: null,
+      nextFundingTime: null,
+      openInterest: null
+    },
+    chartsData: {},
+    ntCache: {}
+  };
+
+  // =========================================================================
+  // 2. PWA SERVICE WORKER REGISTRATION
+  // =========================================================================
+  function initPWA() {
+    if (!('serviceWorker' in navigator) || !window.location.protocol.startsWith('http')) return;
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
+      .then((reg) => {
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showToast('Versi baru HarCript siap! Refresh untuk update.', 'info', 4500);
+            }
+          });
+        });
+      })
+      .catch(() => {});
+  }
+
+  // =========================================================================
+  // 3. WIB CLOCK, FORMATTING & UI HELPERS
+  // =========================================================================
+  function formatWibTime(ms, includeSeconds = true) {
+    try {
+      const opts = {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      };
+      if (includeSeconds) opts.second = '2-digit';
+      return new Intl.DateTimeFormat('id-ID', opts).format(new Date(ms)).replace(/\./g, ':') + ' WIB';
+    } catch (e) {
+      return '--:-- WIB';
+    }
+  }
+
+  function formatWibDateTime(ms) {
+    try {
+      const d = new Date(ms);
+      const dt = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(d).replace(/\./g, ':');
+      return `${dt} WIB`;
+    } catch (e) {
+      return '--';
+    }
+  }
+
+  function updateWibClocks() {
+    const nowStr = formatWibTime(Date.now(), true);
+    const hdrClock = document.getElementById('hdrWibClock');
+    const ntClock = document.getElementById('ntWibClock');
+    if (hdrClock) hdrClock.textContent = nowStr;
+    if (ntClock) ntClock.textContent = nowStr;
+  }
+
+  function getActiveSymbol() {
+    return state.mode === 'futures' ? state.futuresSymbol : state.ntSymbol;
+  }
+
+  function showToast(message, type = 'info', durationMs = 2800) {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const styles = {
+      success: 'bg-hc-card border-hc-green text-hc-green',
+      warn: 'bg-hc-card border-hc-gold text-hc-gold',
+      error: 'bg-hc-card border-hc-red text-hc-red',
+      info: 'bg-hc-card border-hc-cyan text-hc-cyan'
+    };
+    const el = document.createElement('div');
+    el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-extrabold shadow-2xl transition-all duration-300 ${styles[type] || styles.info}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(-6px)';
+      setTimeout(() => el.remove(), 300);
+    }, durationMs);
+  }
+
+  function updateConnBadge(sourceKey, labelText) {
+    state.apiSource = sourceKey;
+    const dot = document.getElementById('connDot');
+    const lbl = document.getElementById('connLabel');
+    if (lbl) lbl.textContent = labelText;
+    if (dot) {
+      let color = 'bg-hc-green';
+      if (sourceKey === 'synthetic') color = 'bg-hc-red';
+      else if (sourceKey === 'spot' || sourceKey === 'vision') color = 'bg-hc-gold';
+      dot.className = `w-2 h-2 rounded-full ${color} live-dot shrink-0`;
+    }
+  }
+
+  function updateHistoryCountBadge() {
+    const count = state.signalHistory.filter(h => h.status === 'ACTIVE').length;
+    const badgeDesktop = document.getElementById('historyBadgeDesktop');
+    const badgeMobile = document.getElementById('historyBadgeMobile');
+    [badgeDesktop, badgeMobile].forEach(el => {
+      if (!el) return;
+      if (count > 0) {
+        el.textContent = String(count);
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  // =========================================================================
+  // 4. SMART BINANCE FAILOVER & MARKET DATA FETCHING
+  // =========================================================================
+  async function fetchJsonWithTimeout(url, timeoutMs = 3500) {
+    const controller = new AbortController();
+    const id = setTimeout(() => {
+      try { controller.abort(); } catch (e) {}
+    }, timeoutMs);
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      clearTimeout(id);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      clearTimeout(id);
+      throw err;
+    }
+  }
+
+  async function fetchWithFallback(fapiUrl, spotUrl, visionUrl) {
+    const now = Date.now();
+    const entries = [
+      { key: 'fapi', url: fapiUrl, label: 'Live REST Futures' },
+      { key: 'spot', url: spotUrl, label: 'Fallback Spot (Non-Futures)' },
+      { key: 'vision', url: visionUrl, label: 'Fallback Vision (Spot)' }
+    ].filter(e => Boolean(e.url));
+
+    // Prioritize last working host, then non-cooled-down hosts
+    const sorted = [
+      ...entries.filter(e => e.key === state.lastWorkingHost && now >= (state.hostFailUntil[e.key] || 0)),
+      ...entries.filter(e => e.key !== state.lastWorkingHost && now >= (state.hostFailUntil[e.key] || 0)),
+      ...entries.filter(e => now < (state.hostFailUntil[e.key] || 0))
+    ];
+
+    let lastErr = new Error('No Binance endpoint available');
+    for (const candidate of sorted) {
+      try {
+        const data = await fetchJsonWithTimeout(candidate.url, 3500);
+        state.lastWorkingHost = candidate.key;
+        state.hostFailUntil[candidate.key] = 0;
+        safeSetStorage('harcrypt_working_host', candidate.key);
+
+        const wsOpen = state.priceWs && state.priceWs.readyState === WebSocket.OPEN;
+        if (!wsOpen) {
+          updateConnBadge(candidate.key, candidate.label);
+        }
+        return data;
+      } catch (err) {
+        state.hostFailUntil[candidate.key] = Date.now() + HOST_COOLDOWN_MS;
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
+
+  function generateSyntheticKlines(symbol, interval, limit) {
+    const stepMs = Q.TF_MS_MAP[interval] || 60000;
+    const now = Date.now();
+    const alignedNow = Q.getSessionWindowMs(now, interval).start;
+    let price = BASE_PRICES[symbol] || 100;
+    let seed = symbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0) + limit + stepMs;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    const bars = [];
+    for (let i = limit - 1; i >= 0; i--) {
+      const openTime = alignedNow - i * stepMs;
+      const pctMove = (rand() - 0.494) * 0.0075;
+      const open = price;
+      const close = Math.max(price * 0.1, open * (1 + pctMove));
+      const wickUp = Math.abs(rand()) * 0.0035 * open;
+      const wickDn = Math.abs(rand()) * 0.0035 * open;
+      const high = Math.max(open, close) + wickUp;
+      const low = Math.min(open, close) - wickDn;
+      const volume = (600 + rand() * 3400) * (1000 / Math.max(1, BASE_PRICES[symbol] || 100));
+      bars.push({
+        openTime, open, high, low, close, volume,
+        closeTime: openTime + stepMs - 1
+      });
+      price = close;
+    }
+    return bars;
+  }
+
+  function scheduleChartRepaint(immediate = false) {
+    if (state.mode !== 'futures') return;
+    const now = Date.now();
+    if (immediate || now - state.lastPaintAt >= 600) {
+      if (state.paintTimer) {
+        clearTimeout(state.paintTimer);
+        state.paintTimer = null;
+      }
+      state.lastPaintAt = now;
+      requestAnimationFrame(() => renderVisibleFuturesCharts());
+      return;
+    }
+    if (!state.paintTimer) {
+      state.paintTimer = setTimeout(() => {
+        state.paintTimer = null;
+        state.lastPaintAt = Date.now();
+        requestAnimationFrame(() => renderVisibleFuturesCharts());
+      }, Math.max(80, 600 - (now - state.lastPaintAt)));
+    }
+  }
+
+  function applyLivePriceTick(newLast, newMark = null, high24 = null, low24 = null, open24 = null) {
+    const last = Number(newLast);
+    if (!isFinite(last) || last <= 0) return;
+
+    state.ticker.lastPrice = last;
+    if (newMark !== null && isFinite(Number(newMark)) && Number(newMark) > 0) {
+      state.ticker.markPrice = Number(newMark);
+    } else if (!state.ticker.markPrice) {
+      state.ticker.markPrice = last;
+    }
+    if (high24 !== null && isFinite(Number(high24)) && Number(high24) > 0) {
+      state.ticker.highPrice = Number(high24);
+    }
+    if (low24 !== null && isFinite(Number(low24)) && Number(low24) > 0) {
+      state.ticker.lowPrice = Number(low24);
+    }
+    if (open24 !== null && isFinite(Number(open24)) && Number(open24) > 0) {
+      state.ticker.priceChangePercent = ((last - Number(open24)) / Number(open24)) * 100;
+    }
+
+    updateHeaderTickerUI();
+
+    if (state.mode === 'futures' && state.chartsSymbol === state.futuresSymbol) {
+      let updatedAny = false;
+      SCALPER_TFS.forEach(tf => {
+        const tfData = state.chartsData[tf];
+        if (tfData && Array.isArray(tfData.candles) && tfData.candles.length > 0) {
+          const c = tfData.candles[tfData.candles.length - 1];
+          c.close = last;
+          if (last > c.high) c.high = last;
+          if (last < c.low) c.low = last;
+          updatedAny = true;
+        }
+      });
+      if (updatedAny) scheduleChartRepaint(false);
+    } else if (state.mode === 'naikturun') {
+      const cacheKey = `${state.ntSymbol}_${state.ntDuration}`;
+      const entry = state.ntCache[cacheKey];
+      if (entry && entry.audit) {
+        entry.audit.activeCurrent = last;
+        updateLiveSessionHeader(entry.audit);
+      }
+    }
+
+    autoAuditSignalHistory(getActiveSymbol(), last);
+  }
+
+  function connectBinanceLiveStream(symbol) {
+    const cleanSym = String(symbol || '').toLowerCase();
+    if (!cleanSym) return;
+    if (state.priceWs && state.wsSymbol === cleanSym && state.priceWs.readyState <= 1) return;
+
+    if (state.wsReconnectTimer) {
+      clearTimeout(state.wsReconnectTimer);
+      state.wsReconnectTimer = null;
+    }
+    if (state.priceWs) {
+      try {
+        state.priceWs.onclose = null;
+        state.priceWs.onerror = null;
+        state.priceWs.close();
+      } catch (e) {}
+      state.priceWs = null;
+    }
+
+    state.wsSymbol = cleanSym;
+    const wsUrl = `wss://fstream.binance.com/stream?streams=${cleanSym}@markPrice@1s/${cleanSym}@miniTicker`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      state.priceWs = ws;
+
+      ws.onopen = () => {
+        if (state.wsSymbol === cleanSym) {
+          updateConnBadge('fapi', 'Live WS Futures');
+        }
+      };
+
+      ws.onmessage = (evt) => {
+        if (document.hidden) return;
+        try {
+          const msg = JSON.parse(evt.data);
+          const stream = msg.stream || '';
+          const d = msg.data || msg;
+          if (stream.includes('@markPrice')) {
+            const mark = parseFloat(d.p);
+            if (isFinite(mark) && mark > 0) {
+              state.ticker.markPrice = mark;
+              const markEl = document.getElementById('hdrMarkPrice');
+              if (markEl) markEl.textContent = Q.formatPrice(mark);
+            }
+            if (d.r !== undefined && isFinite(parseFloat(d.r))) {
+              state.futuresMeta.fundingRate = parseFloat(d.r);
+            }
+            if (d.T !== undefined && isFinite(Number(d.T))) {
+              state.futuresMeta.nextFundingTime = Number(d.T);
+            }
+            updateFuturesMetaUI();
+          } else if (stream.includes('@miniTicker') || d.e === '24hrMiniTicker') {
+            const last = parseFloat(d.c);
+            const hi = parseFloat(d.h);
+            const lo = parseFloat(d.l);
+            const op = parseFloat(d.o);
+            if (isFinite(last) && last > 0) {
+              applyLivePriceTick(last, null, hi, lo, op);
+            }
+          }
+        } catch (e) {}
+      };
+
+      ws.onerror = () => {};
+
+      ws.onclose = () => {
+        if (state.wsSymbol === cleanSym && !document.hidden) {
+          state.wsReconnectTimer = setTimeout(() => {
+            connectBinanceLiveStream(symbol);
+          }, 4000);
+        }
+      };
+    } catch (e) {}
+  }
+
+  async function pollFastLivePrice(symbol) {
+    if (document.hidden || state.isAnalyzing) return;
+    if (state.priceWs && state.priceWs.readyState === WebSocket.OPEN) return;
+
+    try {
+      const tData = await fetchWithFallback(
+        `https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`,
+        `https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`,
+        `https://data-api.binance.vision/api/v3/ticker/price?symbol=${symbol}`
+      );
+      const last = tData && tData.price ? parseFloat(tData.price) : NaN;
+      if (isFinite(last) && last > 0) {
+        applyLivePriceTick(last);
+      }
+    } catch (e) {}
+  }
+
+  async function fetchTickerData(symbol) {
+    const fapiTicker = `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol}`;
+    const spotTicker = `https://api.binance.com/api/v3/ticker/24hr?symbol=${symbol}`;
+    const visionTicker = `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${symbol}`;
+
+    const fetchPrem = () => Date.now() >= (state.hostFailUntil.fapi || 0)
+      ? fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol}`, 3500).catch(() => null)
+      : Promise.resolve(null);
+
+    const fetchOi = () => Date.now() >= (state.hostFailUntil.fapi || 0)
+      ? fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${symbol}`, 3500).catch(() => null)
+      : Promise.resolve(null);
+
+    try {
+      const [tData, mData, oiData] = await Promise.all([
+        fetchWithFallback(fapiTicker, spotTicker, visionTicker),
+        fetchPrem(),
+        fetchOi()
+      ]);
+
+      if (symbol !== getActiveSymbol()) return;
+
+      const last = parseFloat(tData.lastPrice);
+      const mark = mData && mData.markPrice ? parseFloat(mData.markPrice) : last;
+      const chg = parseFloat(tData.priceChangePercent || 0);
+      const hi = parseFloat(tData.highPrice || last);
+      const lo = parseFloat(tData.lowPrice || last);
+
+      if (mData && mData.lastFundingRate !== undefined) {
+        const fr = parseFloat(mData.lastFundingRate);
+        if (isFinite(fr)) state.futuresMeta.fundingRate = fr;
+      }
+      if (mData && mData.nextFundingTime) {
+        state.futuresMeta.nextFundingTime = Number(mData.nextFundingTime);
+      }
+      if (oiData && oiData.openInterest !== undefined) {
+        const oi = parseFloat(oiData.openInterest);
+        if (isFinite(oi)) state.futuresMeta.openInterest = oi;
+      }
+
+      if (isFinite(last) && last > 0) {
+        state.ticker = { lastPrice: last, markPrice: mark, priceChangePercent: chg, highPrice: hi, lowPrice: lo };
+        updateHeaderTickerUI();
+        updateFuturesMetaUI();
+        return;
+      }
+    } catch (err) {}
+
+    if (symbol !== getActiveSymbol()) return;
+    const fallbackBase = (state.chartsSymbol === symbol && state.ticker.lastPrice) ? state.ticker.lastPrice : (BASE_PRICES[symbol] || 100);
+    const jitter = fallbackBase * (1 + (Math.random() - 0.5) * 0.0005);
+    state.ticker = {
+      lastPrice: jitter,
+      markPrice: jitter * 1.0001,
+      priceChangePercent: state.ticker.priceChangePercent || 0.85,
+      highPrice: jitter * 1.021,
+      lowPrice: jitter * 0.979
+    };
+    updateConnBadge('synthetic', 'Mode Simulasi Offline');
+    updateHeaderTickerUI();
+    updateFuturesMetaUI();
+  }
+
+  async function fetchKlines(symbol, interval, limit = FETCH_CANDLES) {
+    const fapiUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const spotUrl = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const visionUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    try {
+      const raw = await fetchWithFallback(fapiUrl, spotUrl, visionUrl);
+      if (!Array.isArray(raw) || raw.length === 0) throw new Error('Empty klines');
+      return raw.map(k => ({
+        openTime: Number(k[0]),
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4]),
+        volume: parseFloat(k[5]),
+        closeTime: Number(k[6])
+      }));
+    } catch (err) {
+      updateConnBadge('synthetic', 'Mode Simulasi Offline');
+      return generateSyntheticKlines(symbol, interval, limit);
+    }
+  }
+
+  function updateHeaderTickerUI() {
+    const { lastPrice, markPrice, priceChangePercent, highPrice, lowPrice } = state.ticker;
+    const lastEl = document.getElementById('hdrLastPrice');
+    const markEl = document.getElementById('hdrMarkPrice');
+    const chgEl = document.getElementById('hdrChange24h');
+    const hiEl = document.getElementById('hdrHigh24h');
+    const loEl = document.getElementById('hdrLow24h');
+
+    if (lastEl) lastEl.textContent = Q.formatPrice(lastPrice);
+    if (markEl) markEl.textContent = Q.formatPrice(markPrice);
+    if (hiEl) hiEl.textContent = Q.formatPrice(highPrice);
+    if (loEl) loEl.textContent = Q.formatPrice(lowPrice);
+    if (chgEl) {
+      const sign = priceChangePercent >= 0 ? '+' : '';
+      chgEl.textContent = `${sign}${priceChangePercent.toFixed(2)}%`;
+      chgEl.className = `font-num font-extrabold ${priceChangePercent >= 0 ? 'text-hc-green' : 'text-hc-red'}`;
+    }
+  }
+
+  function updateFuturesMetaUI() {
+    const frEl = document.getElementById('hdrFundingRate');
+    const oiEl = document.getElementById('hdrOpenInterest');
+    const spEl = document.getElementById('hdrMarkSpread');
+
+    if (frEl) {
+      if (state.futuresMeta.fundingRate !== null) {
+        const pct = state.futuresMeta.fundingRate * 100;
+        frEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(4)}%`;
+        frEl.className = `font-num font-bold ${pct >= 0.05 ? 'text-hc-red' : pct <= -0.03 ? 'text-hc-green' : 'text-hc-gold'}`;
+      } else {
+        frEl.textContent = '--';
+        frEl.className = 'font-num font-bold text-slate-400';
+      }
+    }
+    if (oiEl) {
+      oiEl.textContent = state.futuresMeta.openInterest !== null
+        ? Q.formatCompactNumber(state.futuresMeta.openInterest)
+        : '--';
+    }
+    if (spEl) {
+      if (state.ticker.lastPrice > 0 && state.ticker.markPrice > 0) {
+        const sp = ((state.ticker.markPrice - state.ticker.lastPrice) / state.ticker.lastPrice) * 100;
+        spEl.textContent = `${sp >= 0 ? '+' : ''}${sp.toFixed(3)}%`;
+      } else {
+        spEl.textContent = '--';
+      }
+    }
+  }
+
+  // =========================================================================
+  // 5. DATA REFRESH ORCHESTRATOR
+  // =========================================================================
+  async function refreshFuturesData() {
+    const sym = state.futuresSymbol;
+    const results = await Promise.all(
+      SCALPER_TFS.map(async tf => {
+        const raw = await fetchKlines(sym, tf, FETCH_CANDLES);
+        return { tf, computed: Q.computeTimeframeData(raw, VISIBLE_CANDLES) };
+      })
+    );
+    if (state.futuresSymbol !== sym) return;
+    state.chartsSymbol = sym;
+    results.forEach(({ tf, computed }) => {
+      state.chartsData[tf] = computed;
+    });
+    updateTfPillBiasDots();
+    scheduleChartRepaint(true);
+  }
+
+  async function fetchFastActiveSession(symbol, durationKey) {
+    const cfg = NT_CONFIG[durationKey];
+    const win = Q.getSessionWindowMs(Date.now(), durationKey);
+    const barsNeeded = cfg.stepsPerSession + 2;
+    try {
+      const subBars = await fetchKlines(symbol, cfg.subInterval, barsNeeded);
+      const activeBars = subBars.filter(b => b.openTime >= win.start && b.openTime < win.end);
+      const activeOpen = activeBars.length > 0
+        ? activeBars[0].open
+        : (state.ticker.lastPrice || BASE_PRICES[symbol] || 100);
+      const activeCurrent = state.ticker.lastPrice ||
+        (activeBars.length > 0 ? activeBars[activeBars.length - 1].close : activeOpen);
+
+      const quickAudit = {
+        symbol, durationKey, cfg,
+        sessionCount: 100,
+        currentSessionStart: win.start,
+        currentSessionEnd: win.end,
+        activeOpen, activeCurrent,
+        checkpoints: [],
+        isQuickPreview: true
+      };
+      const cacheKey = `${symbol}_${durationKey}`;
+      if (!state.ntCache[cacheKey]) {
+        state.ntCache[cacheKey] = { audit: quickAudit, timestamp: 0 };
+      } else {
+        state.ntCache[cacheKey].audit.currentSessionStart = win.start;
+        state.ntCache[cacheKey].audit.currentSessionEnd = win.end;
+        state.ntCache[cacheKey].audit.activeOpen = activeOpen;
+        state.ntCache[cacheKey].audit.activeCurrent = activeCurrent;
+      }
+      if (state.ntSymbol === symbol && state.ntDuration === durationKey) {
+        updateLiveSessionHeader(state.ntCache[cacheKey].audit);
+      }
+    } catch (e) {}
+  }
+
+  async function refreshNaikTurunData(forceFetch = false) {
+    const sym = state.ntSymbol;
+    const dur = state.ntDuration;
+    const cacheKey = `${sym}_${dur}`;
+    const cached = state.ntCache[cacheKey];
+    const container = document.getElementById('ntAuditContent');
+
+    const fastPromise = fetchFastActiveSession(sym, dur);
+
+    if (!forceFetch && cached && !cached.audit.isQuickPreview && (Date.now() - cached.timestamp < 30000)) {
+      await fastPromise;
+      renderNaikTurunUI(cached.audit);
+      return;
+    }
+
+    if (container && (!cached || cached.audit.isQuickPreview)) {
+      container.innerHTML = `<div class="bg-hc-card border border-hc-border rounded-xl p-8 text-center text-xs font-bold text-slate-300 animate-pulse">Mengaudit data historis 100 sesi terakhir untuk ${Q.escapeHtml(sym)} (${dur.toUpperCase()})...</div>`;
+    }
+
+    await fastPromise;
+    const audit = await computeNaikTurunAudit(dur);
+    if (state.ntSymbol !== sym || state.ntDuration !== dur) return;
+    state.ntCache[cacheKey] = { audit, timestamp: Date.now() };
+    renderNaikTurunUI(audit);
+  }
+
+  async function refreshAllData(forceFull = false) {
+    if (!forceFull && (document.hidden || state.isAnalyzing)) return;
+    const sym = getActiveSymbol();
+    connectBinanceLiveStream(sym);
+
+    if (state.isRefreshing && !forceFull) return;
+    state.isRefreshing = true;
+
+    try {
+      if (state.mode === 'futures') {
+        await Promise.all([fetchTickerData(sym), refreshFuturesData()]);
+      } else if (state.mode === 'naikturun') {
+        await Promise.all([fetchTickerData(sym), refreshNaikTurunData(forceFull)]);
+      } else {
+        await fetchTickerData(sym);
+      }
+    } finally {
+      state.isRefreshing = false;
+    }
+  }
+
+  async function handleManualRefresh() {
+    const icon = document.getElementById('refreshIcon');
+    if (icon) icon.classList.add('animate-spin');
+    await refreshAllData(true);
+    setTimeout(() => icon?.classList.remove('animate-spin'), 450);
+    showToast('Data diperbarui!', 'success');
+  }
+
+  // =========================================================================
+  // 6. PAIR PILLS, MODE SWITCHER & CHART LAYOUT CONTROLS
+  // =========================================================================
+  function renderPairPills() {
+    const wrap = document.getElementById('pairPills');
+    if (!wrap) return;
+
+    const isNt = state.mode === 'naikturun';
+    const list = isNt ? NAIK_TURUN_PAIRS : state.futuresPairs;
+    const activeSym = getActiveSymbol();
+
+    wrap.innerHTML = list.map(sym => {
+      const safeSym = Q.escapeHtml(sym);
+      const isActive = sym === activeSym;
+      const base = Q.escapeHtml(sym.replace(/USDT$/i, ''));
+      const pillClass = isActive
+        ? 'bg-hc-gold text-black border-hc-gold font-black shadow-md shadow-hc-gold/20'
+        : 'bg-hc-card hover:bg-hc-elevated text-slate-200 border-hc-border font-bold';
+
+      const removeBtn = (!isNt && list.length > 1)
+        ? `<button type="button" onclick="event.stopPropagation(); removeFuturesCoin('${safeSym}')" title="Hapus ${safeSym}" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/70 hover:bg-hc-red text-white border border-white/20 text-[10px] font-bold leading-none flex items-center justify-center transition">×</button>`
+        : '';
+
+      return `
+        <div class="relative inline-flex items-center">
+          <button type="button" onclick="selectCoin('${safeSym}')" class="px-3 py-1.5 rounded-lg border text-xs transition active:scale-95 flex items-center gap-0.5 ${pillClass}">
+            <span>${base}</span><span class="opacity-70 text-[10px]">/USDT</span>
+          </button>
+          ${removeBtn}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function resetFuturesSymbolState(sym) {
+    cancelActiveGeminiRequest();
+    state.futuresSymbol = sym;
+    state.chartsSymbol = '';
+    state.chartsData = {};
+    state.futuresMeta = { fundingRate: null, nextFundingTime: null, openInterest: null };
+    state.ticker = { lastPrice: 0, markPrice: 0, priceChangePercent: 0, highPrice: 0, lowPrice: 0 };
+    state.crosshairIdx = { '5m': null, '15m': null, '30m': null, '1h': null };
+    if (state.activeSignal && state.activeSignal.pair !== sym) {
+      state.activeSignal = null;
+      state.activeSignalHistoryId = null;
+      document.getElementById('aiAnalysisCard')?.classList.add('hidden');
+    }
+    updateHeaderTickerUI();
+    updateFuturesMetaUI();
+    buildFuturesChartCards();
+  }
+
+  function selectCoin(sym) {
+    const clean = String(sym || '').toUpperCase().trim();
+    if (!clean) return;
+    if (state.mode !== 'naikturun') {
+      if (state.futuresSymbol === clean) return;
+      safeSetStorage('harcrypt_futures_symbol', clean);
+      resetFuturesSymbolState(clean);
+    } else {
+      if (!NAIK_TURUN_PAIRS.includes(clean) || state.ntSymbol === clean) return;
+      state.ntSymbol = clean;
+      safeSetStorage('harcrypt_nt_symbol', clean);
+      const tag = document.getElementById('ntPairTag');
+      if (tag) tag.textContent = clean;
+    }
+    renderPairPills();
+    refreshAllData(true);
+  }
+
+  function removeFuturesCoin(sym) {
+    if (state.futuresPairs.length <= 1) {
+      showToast('Minimal harus tersisa 1 koin di daftar Futures.', 'warn');
+      return;
+    }
+    state.futuresPairs = state.futuresPairs.filter(p => p !== sym);
+    safeSetStorage('harcrypt_futures_pairs', JSON.stringify(state.futuresPairs));
+
+    if (state.futuresSymbol === sym) {
+      const next = state.futuresPairs[0];
+      safeSetStorage('harcrypt_futures_symbol', next);
+      resetFuturesSymbolState(next);
+    }
+    renderPairPills();
+    refreshAllData(true);
+    showToast(`${sym} dihapus dari daftar Futures.`, 'info');
+  }
+
+  function toggleInlineAddCoin(forceState) {
+    const box = document.getElementById('inlineAddCoinBox');
+    const btn = document.getElementById('btnToggleAddCoin');
+    const sug = document.getElementById('quickCoinSuggestions');
+    const inp = document.getElementById('inlineCoinInput');
+    if (!box || !btn) return;
+
+    const shouldShow = typeof forceState === 'boolean' ? forceState : box.classList.contains('hidden');
+    if (shouldShow) {
+      box.classList.remove('hidden');
+      btn.classList.add('hidden');
+      sug?.classList.remove('hidden');
+      if (inp) { inp.value = ''; inp.focus(); }
+    } else {
+      box.classList.add('hidden');
+      btn.classList.remove('hidden');
+      sug?.classList.add('hidden');
+    }
+  }
+
+  function normalizePairSymbol(raw) {
+    let clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!clean) return '';
+    if (!clean.endsWith('USDT')) clean += 'USDT';
+    return clean;
+  }
+
+  function submitInlineAddCoin() {
+    const inp = document.getElementById('inlineCoinInput');
+    const sym = normalizePairSymbol(inp ? inp.value : '');
+    if (!sym || sym === 'USDT') {
+      showToast('Masukkan kode koin yang valid (contoh: DOGE atau SUI).', 'warn');
+      return;
+    }
+    quickAddPair(sym);
+    toggleInlineAddCoin(false);
+  }
+
+  function quickAddPair(rawSym) {
+    const sym = normalizePairSymbol(rawSym);
+    if (!sym) return;
+    if (!state.futuresPairs.includes(sym)) {
+      state.futuresPairs.push(sym);
+      safeSetStorage('harcrypt_futures_pairs', JSON.stringify(state.futuresPairs));
+      showToast(`${sym} ditambahkan ke Futures!`, 'success');
+    }
+    safeSetStorage('harcrypt_futures_symbol', sym);
+    resetFuturesSymbolState(sym);
+    renderPairPills();
+    refreshAllData(true);
+  }
+
+  function switchMode(newMode) {
+    if (!['futures', 'naikturun', 'history'].includes(newMode)) return;
+    state.mode = newMode;
+
+    const views = {
+      futures: document.getElementById('viewFutures'),
+      naikturun: document.getElementById('viewNaikTurun'),
+      history: document.getElementById('viewHistory')
+    };
+    const addWrap = document.getElementById('addCoinBarWrap');
+    const sugRow = document.getElementById('quickCoinSuggestions');
+    const futuresMetaBar = document.getElementById('futuresMetaBar');
+
+    Object.entries(views).forEach(([k, el]) => {
+      if (el) el.classList.toggle('hidden', k !== newMode);
+    });
+
+    if (newMode === 'futures') {
+      addWrap?.classList.remove('hidden');
+      futuresMetaBar?.classList.remove('hidden');
+    } else if (newMode === 'naikturun') {
+      addWrap?.classList.add('hidden');
+      sugRow?.classList.add('hidden');
+      futuresMetaBar?.classList.add('hidden');
+      toggleInlineAddCoin(false);
+      const tag = document.getElementById('ntPairTag');
+      if (tag) tag.textContent = state.ntSymbol;
+    } else {
+      addWrap?.classList.add('hidden');
+      sugRow?.classList.add('hidden');
+      futuresMetaBar?.classList.add('hidden');
+      renderHistoryView();
+    }
+
+    // Update desktop tab styles
+    const tabMap = {
+      futures: document.getElementById('tabBtnFutures'),
+      naikturun: document.getElementById('tabBtnNaikTurun'),
+      history: document.getElementById('tabBtnHistory')
+    };
+    Object.entries(tabMap).forEach(([k, btn]) => {
+      if (!btn) return;
+      if (k === newMode) {
+        btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 bg-hc-gold text-black shadow-md shadow-hc-gold/25';
+      } else {
+        btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border';
+      }
+    });
+
+    // Update mobile bottom nav styles
+    ['futures', 'naikturun', 'history'].forEach(k => {
+      const mb = document.getElementById(`mnav_${k}`);
+      if (!mb) return;
+      mb.className = k === newMode
+        ? 'flex flex-col items-center justify-center gap-0.5 text-hc-gold font-black text-[10px]'
+        : 'flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px]';
+    });
+
+    renderPairPills();
+    if (newMode === 'futures') {
+      buildFuturesChartCards();
+      scheduleChartRepaint(true);
+    }
+    refreshAllData(newMode === 'naikturun');
+  }
+
+  function setChartLayout(layout) {
+    if (layout !== 'single' && layout !== 'grid') return;
+    state.chartLayout = layout;
+    safeSetStorage('harcrypt_chart_layout', layout);
+    buildFuturesChartCards();
+    scheduleChartRepaint(true);
+  }
+
+  function selectActiveTf(tf) {
+    if (!SCALPER_TFS.includes(tf)) return;
+    state.activeTf = tf;
+    safeSetStorage('harcrypt_active_tf', tf);
+    if (state.chartLayout === 'single') {
+      buildFuturesChartCards();
+      scheduleChartRepaint(true);
+    } else {
+      updateTfPillBiasDots();
+    }
+  }
+
+  function toggleSignalOverlay() {
+    state.showSignalOverlay = !state.showSignalOverlay;
+    safeSetStorage('harcrypt_show_overlay', state.showSignalOverlay ? '1' : '0');
+    updateOverlayToggleBtn();
+    scheduleChartRepaint(true);
+  }
+
+  function updateOverlayToggleBtn() {
+    const btn = document.getElementById('btnToggleOverlay');
+    if (!btn) return;
+    if (state.showSignalOverlay) {
+      btn.className = 'px-2.5 py-1.5 rounded-lg bg-hc-gold/20 border border-hc-gold/70 text-hc-gold text-[11px] font-extrabold transition active:scale-95';
+      btn.textContent = 'Garis Sinyal: ON';
+    } else {
+      btn.className = 'px-2.5 py-1.5 rounded-lg bg-hc-elevated border border-hc-border text-slate-300 text-[11px] font-bold transition active:scale-95';
+      btn.textContent = 'Garis Sinyal: OFF';
+    }
+  }
+
+  function getTfBiasColor(tf) {
+    const d = state.chartsData[tf];
+    if (!d || !d.candles || d.candles.length === 0) return 'bg-slate-500';
+    const n = d.candles.length - 1;
+    const e7 = d.ema7[n];
+    const e25 = d.ema25[n];
+    const c = d.candles[n].close;
+    if (e7 !== null && e25 !== null) {
+      if (c > e25 && e7 > e25) return 'bg-hc-green';
+      if (c < e25 && e7 < e25) return 'bg-hc-red';
+    }
+    return 'bg-hc-gold';
+  }
+
+  function updateTfPillBiasDots() {
+    const wrap = document.getElementById('tfFocusPills');
+    if (!wrap) return;
+    wrap.innerHTML = SCALPER_TFS.map(tf => {
+      const isActive = state.chartLayout === 'single' && state.activeTf === tf;
+      const dotColor = getTfBiasColor(tf);
+      const cls = isActive
+        ? 'bg-hc-gold text-black border-hc-gold font-black'
+        : 'bg-hc-card text-slate-200 border-hc-border font-bold hover:bg-hc-elevated';
+      return `
+        <button type="button" onclick="selectActiveTf('${tf}')" class="px-2.5 py-1.5 rounded-lg border text-[11px] font-num flex items-center gap-1.5 transition active:scale-95 ${cls}">
+          <span class="w-1.5 h-1.5 rounded-full ${isActive ? 'bg-black' : dotColor}"></span>
+          <span>${tf.toUpperCase()}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function updateLayoutToggleUI() {
+    const bSingle = document.getElementById('btnLayoutSingle');
+    const bGrid = document.getElementById('btnLayoutGrid');
+    const focusWrap = document.getElementById('tfFocusPills');
+    if (bSingle) {
+      bSingle.className = state.chartLayout === 'single'
+        ? 'px-2.5 py-1.5 rounded-lg bg-hc-gold text-black text-[11px] font-black transition'
+        : 'px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white text-[11px] font-bold transition';
+    }
+    if (bGrid) {
+      bGrid.className = state.chartLayout === 'grid'
+        ? 'px-2.5 py-1.5 rounded-lg bg-hc-gold text-black text-[11px] font-black transition'
+        : 'px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white text-[11px] font-bold transition';
+    }
+    if (focusWrap) {
+      focusWrap.classList.toggle('hidden', state.chartLayout !== 'single');
+    }
+    updateTfPillBiasDots();
+    updateOverlayToggleBtn();
+  }
+
+  function buildFuturesChartCards() {
+    const grid = document.getElementById('futuresChartsGrid');
+    if (!grid) return;
+    updateLayoutToggleUI();
+
+    const sym = state.futuresSymbol;
+    const tfsToRender = state.chartLayout === 'single' ? [state.activeTf] : SCALPER_TFS;
+
+    grid.className = state.chartLayout === 'single'
+      ? 'grid grid-cols-1 gap-4'
+      : 'grid grid-cols-1 xl:grid-cols-2 gap-4';
+
+    const hasLoaded = state.chartsSymbol === sym;
+
+    grid.innerHTML = tfsToRender.map(tf => {
+      const label = C.TF_LABELS[tf] || tf;
+      const heightCls = state.chartLayout === 'single' ? 'h-[430px] sm:h-[480px]' : 'h-[420px] sm:h-[450px]';
+      return `
+        <div class="bg-hc-card border border-hc-border rounded-xl p-2.5 sm:p-3 shadow-lg">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-black text-white">${Q.escapeHtml(sym)}</span>
+              <span class="text-[11px] font-num font-black px-2 py-0.5 rounded bg-hc-gold text-black">${tf.toUpperCase()} (${label})</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="tfRangeBadge_${tf}" class="text-[11px] font-num font-bold text-slate-300">${hasLoaded ? '172c' : 'Memuat...'}</span>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap ${heightCls} border border-hc-border relative">
+            <canvas id="chartCanvas_${tf}"></canvas>
+            <div id="chartLoading_${tf}" class="${hasLoaded && state.chartsData[tf] ? 'hidden' : 'flex'} absolute inset-0 items-center justify-center bg-hc-card/85 text-xs font-bold text-slate-300 animate-pulse">
+              Memuat ${Q.escapeHtml(sym)} ${tf.toUpperCase()}...
+            </div>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1.5 px-1">Tip: Ketuk/geser horizontal di chart untuk inspeksi candle (double-tap untuk reset).</p>
+        </div>
+      `;
+    }).join('');
+
+    if (state.resizeObserver) state.resizeObserver.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      state.resizeObserver = new ResizeObserver(() => {
+        if (state.mode === 'futures') scheduleChartRepaint(false);
+      });
+      tfsToRender.forEach(tf => {
+        const el = document.getElementById(`chartCanvas_${tf}`);
+        if (el) {
+          C.attachCrosshairHandlers(el, tf, (targetTf, idx) => {
+            if (state.crosshairIdx[targetTf] === idx) return;
+            state.crosshairIdx[targetTf] = idx;
+            renderSingleFuturesChart(targetTf);
+          });
+          if (el.parentElement) state.resizeObserver.observe(el.parentElement);
+        }
+      });
+    } else {
+      tfsToRender.forEach(tf => {
+        const el = document.getElementById(`chartCanvas_${tf}`);
+        if (el) {
+          C.attachCrosshairHandlers(el, tf, (targetTf, idx) => {
+            if (state.crosshairIdx[targetTf] === idx) return;
+            state.crosshairIdx[targetTf] = idx;
+            renderSingleFuturesChart(targetTf);
+          });
+        }
+      });
+    }
+  }
+
+  function renderSingleFuturesChart(tf) {
+    const canvas = document.getElementById(`chartCanvas_${tf}`);
+    const tfData = state.chartsData[tf];
+    const loader = document.getElementById(`chartLoading_${tf}`);
+    if (!canvas || !tfData || !tfData.candles || tfData.candles.length === 0) return;
+    if (state.chartsSymbol !== state.futuresSymbol) return;
+
+    if (loader) loader.classList.add('hidden');
+    const activeSigLevels = (state.activeSignal && state.activeSignal.pair === state.futuresSymbol)
+      ? state.activeSignal.levels
+      : null;
+
+    C.renderBinanceChartToCanvas(canvas, tf, tfData, {
+      compact: false,
+      ticker: state.ticker,
+      signalLevels: activeSigLevels,
+      showSignalOverlay: state.showSignalOverlay && Boolean(activeSigLevels),
+      crosshairIdx: state.crosshairIdx[tf]
+    });
+
+    const badge = document.getElementById(`tfRangeBadge_${tf}`);
+    if (badge) {
+      const firstC = tfData.candles[0];
+      const lastC = tfData.candles[tfData.candles.length - 1];
+      const chg = firstC.open ? ((lastC.close - firstC.open) / firstC.open) * 100 : 0;
+      badge.textContent = `172c • ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
+      badge.className = `text-[11px] font-num font-extrabold ${chg >= 0 ? 'text-hc-green' : 'text-hc-red'}`;
+    }
+  }
+
+  function renderVisibleFuturesCharts() {
+    const tfsToRender = state.chartLayout === 'single' ? [state.activeTf] : SCALPER_TFS;
+    tfsToRender.forEach(tf => renderSingleFuturesChart(tf));
+  }
+
+  // =========================================================================
+  // 7. SETTINGS MODAL & GEMINI MODEL DISCOVERY
+  // =========================================================================
+  function openSettingsModal() {
+    const modal = document.getElementById('settingsModal');
+    const keyInp = document.getElementById('inputApiKey');
+    const modelSel = document.getElementById('selectGeminiModel');
+    if (keyInp) {
+      keyInp.type = 'password';
+      keyInp.value = state.apiKey || '';
+    }
+    const visBtn = document.getElementById('btnToggleKeyVis');
+    if (visBtn) visBtn.textContent = 'Tampilkan';
+    state.geminiModel = normalizeGeminiModel(state.geminiModel);
+    if (modelSel) {
+      ensureModelOptionExists(modelSel, state.geminiModel);
+      modelSel.value = state.geminiModel;
+    }
+    modal?.classList.remove('hidden');
+    if (state.apiKey && state.apiKey.trim().length > 10 && state.availableModels.length === 0) {
+      fetchAndPopulateGeminiModels(true);
+    }
+  }
+
+  function closeSettingsModal() {
+    document.getElementById('settingsModal')?.classList.add('hidden');
+  }
+
+  function toggleApiKeyVisibility() {
+    const keyInp = document.getElementById('inputApiKey');
+    const visBtn = document.getElementById('btnToggleKeyVis');
+    if (!keyInp || !visBtn) return;
+    if (keyInp.type === 'password') {
+      keyInp.type = 'text';
+      visBtn.textContent = 'Sembunyikan';
+    } else {
+      keyInp.type = 'password';
+      visBtn.textContent = 'Tampilkan';
+    }
+  }
+
+  function ensureModelOptionExists(selectEl, modelId) {
+    if (!selectEl || !modelId) return;
+    const exists = Array.from(selectEl.options).some(opt => opt.value === modelId);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = modelId;
+      opt.textContent = `${modelId} (Tersimpan / Aktif)`;
+      selectEl.insertBefore(opt, selectEl.firstChild);
+    }
+  }
+
+  async function discoverActiveGeminiModels(apiKey) {
+    const cleanKey = String(apiKey || '').trim();
+    if (!cleanKey) throw new Error('API Key kosong.');
+
+    const versions = ['v1beta', 'v1'];
+    let discovered = [];
+    for (const ver of versions) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(cleanKey)}`, {
+          cache: 'no-store'
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const list = Array.isArray(data.models) ? data.models : [];
+        const valid = list
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => ({
+            id: String(m.name || '').replace(/^models\//i, ''),
+            displayName: m.displayName || String(m.name || '').replace(/^models\//i, ''),
+            apiVersion: ver
+          }))
+          .filter(m => m.id && m.id.toLowerCase().startsWith('gemini-') && !isNonTextGeminiModel(m.id));
+        if (valid.length > 0) {
+          discovered = valid;
+          break;
+        }
+      } catch (e) {}
+    }
+
+    if (discovered.length === 0) throw new Error('Tidak ditemukan model teks aktif untuk API Key ini.');
+
+    const priorityList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-pro'];
+    discovered.sort((a, b) => {
+      const idxA = priorityList.indexOf(a.id);
+      const idxB = priorityList.indexOf(b.id);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.id.localeCompare(b.id);
+    });
+    state.availableModels = discovered;
+    return discovered;
+  }
+
+  async function fetchAndPopulateGeminiModels(silent = false) {
+    const keyInp = document.getElementById('inputApiKey');
+    const modelSel = document.getElementById('selectGeminiModel');
+    const hintEl = document.getElementById('modelStatusHint');
+    const btn = document.getElementById('btnFetchModels');
+    const activeKey = (keyInp && keyInp.value.trim()) || state.apiKey;
+
+    if (!activeKey || activeKey.length < 10) {
+      if (!silent) showToast('Masukkan Gemini API Key terlebih dahulu!', 'warn');
+      return;
+    }
+
+    btn?.classList.add('opacity-60', 'pointer-events-none');
+    if (hintEl) hintEl.textContent = 'Mengecek daftar model aktif ke Google AI...';
+
+    try {
+      const models = await discoverActiveGeminiModels(activeKey);
+      if (modelSel) {
+        const prevVal = modelSel.value || state.geminiModel;
+        modelSel.innerHTML = models.map((m, idx) =>
+          `<option value="${Q.escapeHtml(m.id)}">${Q.escapeHtml(m.id)}${idx === 0 ? ' ★ (Rekomendasi)' : ''}</option>`
+        ).join('');
+        const chosen = models.some(m => m.id === prevVal) ? prevVal : models[0].id;
+        modelSel.value = chosen;
+        state.geminiModel = chosen;
+        safeSetStorage('harcrypt_gemini_model', chosen);
+      }
+      if (hintEl) {
+        hintEl.innerHTML = `<span class="text-hc-green font-bold">✓ Ditemukan ${models.length} model aktif (${Q.escapeHtml(models[0].apiVersion)}).</span>`;
+      }
+      if (!silent) showToast(`Berhasil memuat ${models.length} model Gemini aktif!`, 'success');
+    } catch (err) {
+      if (hintEl) {
+        hintEl.innerHTML = `<span class="text-hc-red font-bold">✕ ${Q.escapeHtml(err.message)}</span>`;
+      }
+      if (!silent) showToast(err.message, 'error');
+    } finally {
+      btn?.classList.remove('opacity-60', 'pointer-events-none');
+    }
+  }
+
+  function saveSettings() {
+    const keyInp = document.getElementById('inputApiKey');
+    const modelSel = document.getElementById('selectGeminiModel');
+    state.apiKey = keyInp ? keyInp.value.trim() : '';
+    state.geminiModel = normalizeGeminiModel(modelSel ? modelSel.value : 'gemini-2.5-flash');
+    safeSetStorage('harcrypt_gemini_key', state.apiKey);
+    safeSetStorage('harcrypt_gemini_model', state.geminiModel);
+    closeSettingsModal();
+    showToast('Pengaturan API berhasil disimpan!', 'success');
+  }
+
+  // =========================================================================
+  // 8. TURBO TWO-STAGE GASKAN PnL (INSTANT QUANT -> FAST AI REFINEMENT)
+  // =========================================================================
+  function closeAnalysisPanel() {
+    cancelActiveGeminiRequest();
+    document.getElementById('aiAnalysisCard')?.classList.add('hidden');
+  }
+
+  function cancelActiveGeminiRequest() {
+    state.analysisCancelled = true;
+    if (state.activeAbortController) {
+      try { state.activeAbortController.abort(); } catch (e) {}
+      state.activeAbortController = null;
+    }
+    const banner = document.getElementById('aiRefiningBanner');
+    if (banner) {
+      banner.className = 'p-2.5 rounded-xl bg-hc-elevated border border-hc-border text-[11px] text-slate-300 flex items-center justify-between gap-2';
+      banner.innerHTML = '<span>Analisa AI dibatalkan — menampilkan hasil Kuantitatif Lokal 4-TF.</span>';
+    }
+  }
+
+  function copyMastercallSignal() {
+    const txt = state.lastGeneratedSignalText;
+    if (!txt) {
+      showToast('Belum ada sinyal untuk disalin', 'warn');
+      return;
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(txt)
+        .then(() => showToast('Sinyal MUAK ULTIMATE berhasil disalin!', 'success'))
+        .catch(() => fallbackCopyText(txt));
+    } else {
+      fallbackCopyText(txt);
+    }
+  }
+
+  function fallbackCopyText(txt) {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('Sinyal MUAK ULTIMATE berhasil disalin!', 'success');
+    } catch (e) {
+      showToast('Gagal menyalin sinyal', 'error');
+    }
+    document.body.removeChild(ta);
+  }
+
+  function safeParseGeminiJSON(rawText) {
+    let cleaned = String(rawText || '').trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    }
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+    }
+    try {
+      return JSON.parse(cleaned);
+    } catch (e1) {
+      let repaired = '';
+      let inString = false;
+      let escaped = false;
+      for (let i = 0; i < cleaned.length; i++) {
+        const ch = cleaned[i];
+        if (escaped) { repaired += ch; escaped = false; continue; }
+        if (ch === '\\') { repaired += ch; escaped = true; continue; }
+        if (ch === '"') { inString = !inString; repaired += ch; continue; }
+        if (inString) {
+          if (ch === '\n') { repaired += '\\n'; continue; }
+          if (ch === '\r') { repaired += '\\r'; continue; }
+          if (ch === '\t') { repaired += '\\t'; continue; }
+        }
+        repaired += ch;
+      }
+      return JSON.parse(repaired);
+    }
+  }
+
+  function getThinkingConfigForModel(modelId) {
+    const lower = String(modelId || '').toLowerCase();
+    if (lower.startsWith('gemini-3')) return { thinkingLevel: 'low' };
+    if (lower.includes('2.5-pro')) return { thinkingBudget: 128 };
+    if (lower.includes('2.5-flash')) return { thinkingBudget: 0 };
+    return null;
+  }
+
+  async function executeSingleGeminiRequest(modelId, apiVersion, prompt, useThinking = true) {
+    if (state.analysisCancelled) {
+      const err = new Error('Analisa dibatalkan.');
+      err.cancelled = true;
+      throw err;
+    }
+
+    const controller = new AbortController();
+    state.activeAbortController = controller;
+    let timedOut = false;
+
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      try { controller.abort(); } catch (e) {}
+    }, 25000);
+
+    const genConfig = {
+      temperature: 0.2,
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json'
+    };
+    const tc = useThinking && apiVersion === 'v1beta' ? getThinkingConfigForModel(modelId) : null;
+    if (tc) genConfig.thinkingConfig = tc;
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/${apiVersion}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: genConfig
+        })
+      });
+      clearTimeout(timeoutId);
+      state.activeAbortController = null;
+
+      if (!response.ok) {
+        let errMsg = `HTTP ${response.status}`;
+        try {
+          const errJson = await response.json();
+          if (errJson?.error?.message) errMsg = `${response.status}: ${errJson.error.message}`;
+        } catch (e) {}
+
+        if (response.status === 400 && useThinking && (errMsg.includes('thinking') || errMsg.includes('Unknown name'))) {
+          return await executeSingleGeminiRequest(modelId, apiVersion, prompt, false);
+        }
+        const err = new Error(errMsg);
+        err.status = response.status;
+        throw err;
+      }
+
+      const json = await response.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map(p => p.text || '').join('\n').trim();
+      if (!rawText) throw new Error('Respons Gemini kosong.');
+      return { result: safeParseGeminiJSON(rawText), modelUsed: modelId };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      state.activeAbortController = null;
+      if (state.analysisCancelled) {
+        const cancelErr = new Error('Analisa dibatalkan.');
+        cancelErr.cancelled = true;
+        throw cancelErr;
+      }
+      if (timedOut) {
+        const tErr = new Error('Timeout 25 detik — hasil kuantitatif lokal tetap ditampilkan.');
+        tErr.status = 408;
+        throw tErr;
+      }
+      throw err;
+    }
+  }
+
+  async function callGeminiMastercallAPI(snapshotText, metrics) {
+    state.geminiModel = normalizeGeminiModel(state.geminiModel);
+    const initialModelId = state.geminiModel;
+    const sym = metrics.sym;
+
+    const prompt = `Analis kuantitatif Binance Futures "MASTER CALL MUAK ULTIMATE" untuk ${sym}.
+Data 4-TF (172c):
+${snapshotText}
+
+Aturan level:
+- Entry: limit/pullback dekat EMA7/25 5M (jangan FOMO).
+- SL: di luar swing lokal + buffer ATR anti-jarum.
+- TP1: ~0.8R-1.0R; TP FINAL: >=1.3R.
+- LONG: SL < Entry < TP1 < TP FINAL. SHORT: SL > Entry > TP1 > TP FINAL.
+- Confidence: <60 SKIP, 60-75 TELITI LAGI, >75 GASKAN.
+
+Output HANYA JSON valid (tanpa teks lain):
+{"pair":"${sym}","direction":"LONG atau SHORT","confidence":72,"confluenceHeadline":"ringkasan 1 baris","alasanKuat":["poin 1 struktur+EMA","poin 2 RSI+MACD+div","poin 3 vol+OBV+funding"],"entryPrice":"angka","entryKenapa":["alasan 1","alasan 2"],"slAnchorDesc":"acuan swing+ATR","slMathFormula":"rumus singkat","slFinal":"angka","slKelebihan":["kelebihan 1","kelebihan 2"],"tp1Price":"angka","tp1Reason":"alasan TP1","tpFinalPrice":"angka","tpFinalReason":"alasan TP FINAL","validasiList":["cek 1","cek 2","cek 3","cek 4"],"expiryCondition":"kondisi invalidasi"}`;
+
+    try {
+      return await executeSingleGeminiRequest(initialModelId, 'v1beta', prompt, true);
+    } catch (firstErr) {
+      if (firstErr.cancelled || state.analysisCancelled) throw firstErr;
+      const isRetryable = firstErr.status === 404 || firstErr.status === 429;
+      if (!isRetryable) throw firstErr;
+
+      // Single fast fallback model
+      const fallbackModel = initialModelId === 'gemini-2.5-flash'
+        ? 'gemini-2.5-flash-lite'
+        : 'gemini-2.5-flash';
+      const out = await executeSingleGeminiRequest(fallbackModel, 'v1beta', prompt, true);
+      state.geminiModel = out.modelUsed;
+      safeSetStorage('harcrypt_gemini_model', out.modelUsed);
+      showToast(`Auto-fallback ke ${out.modelUsed}`, 'info');
+      return out;
+    }
+  }
+
+  function buildPlainTextMastercall(d, confNum, tier) {
+    const isLong = (d.direction || '').toUpperCase() === 'LONG';
+    const dirBadge = isLong ? 'LONG 🟢' : 'SHORT 🔴';
+    const entryLabel = isLong ? 'Entry Long' : 'Entry Short';
+    return [
+      `🧠 MASTER CALL MUAK ULTIMATE v3.0 – ${d.pair}`,
+      `Keyakinan Setup: ${confNum}% [${tier.label}]`,
+      `Sumber: ${d.source === 'ai' ? 'Gemini AI + Validasi Quant' : 'Local Quant Engine 4-TF'}`,
+      ``,
+      `Mode: ONE ENTRY • Valid 90 menit • ATR Anti-Jarum`,
+      `BIAS: ${dirBadge} (${d.confluenceHeadline})`,
+      ``,
+      `Alasan kuat:`,
+      ...(d.alasanKuat || []).map(a => `- ${a}`),
+      ``,
+      `📌 ${entryLabel}: ${d.entryPrice}`,
+      `📌 SL: ${d.slFinal} (${d.slMathFormula})`,
+      `📌 TP1: ${d.tp1Price}`,
+      `📌 TP FINAL: ${d.tpFinalPrice}`,
+      ``,
+      `RISK–REWARD`,
+      `- ${d.riskSummary}`,
+      `- ${d.rewardSummary}`,
+      `${d.rrSummary}`,
+      ``,
+      `VALIDASI`,
+      ...(d.validasiList || []).map(v => `✔ ${v}`),
+      ``,
+      `MOMENTUM EXPIRY: ${d.expiryCondition} → Sinyal hangus.`,
+      ``,
+      `🚀 FINAL SIGNAL — ${d.pair}`,
+      `${d.direction} ${d.entryPrice} | SL ${d.slFinal} | TP1 ${d.tp1Price} | TPF ${d.tpFinalPrice}`
+    ].join('\n');
+  }
+
+  function updatePositionCalcUI() {
+    const box = document.getElementById('posCalcResult');
+    const sig = state.activeSignal;
+    if (!box || !sig || !sig.levels) return;
+
+    const marginInp = document.getElementById('calcMargin');
+    const riskInp = document.getElementById('calcRiskPct');
+    const levInp = document.getElementById('calcLeverage');
+    if (marginInp) state.posCalc.marginUsdt = Number(marginInp.value) || 100;
+    if (riskInp) state.posCalc.riskPct = Number(riskInp.value) || 2;
+    if (levInp) state.posCalc.leverage = Number(levInp.value) || 10;
+    safeSetStorage('harcrypt_pos_calc', JSON.stringify(state.posCalc));
+
+    const res = Q.calcPositionSizing({
+      marginUsdt: state.posCalc.marginUsdt,
+      riskPct: state.posCalc.riskPct,
+      leverage: state.posCalc.leverage,
+      direction: sig.direction,
+      entry: sig.levels.entry,
+      sl: sig.levels.sl,
+      tp1: sig.levels.tp1,
+      tpFinal: sig.levels.tpFinal
+    });
+
+    const base = Q.escapeHtml(sig.pair.replace(/USDT$/i, ''));
+    const warnHtml = res.liqWarning
+      ? `<div class="mt-2 p-2 rounded-lg bg-hc-red/20 border border-hc-red text-[11px] font-bold text-red-200">⚠️ BAHAYA LIKUIDASI: Est. Liq ($${Q.formatPrice(res.estLiqPrice)}) lebih dekat dari SL! Turunkan leverage!</div>`
+      : '';
+    const capHtml = res.isCappedByLeverage
+      ? `<div class="mt-1.5 text-[10px] text-hc-gold">* Ukuran posisi dibatasi max margin × leverage.</div>`
+      : '';
+
+    box.innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        <div class="bg-hc-card border border-hc-border rounded-lg p-2">
+          <span class="text-[10px] text-hc-sub block">Ukuran Posisi</span>
+          <b class="font-num text-white">$${res.notionalUsdt.toFixed(1)}</b>
+          <span class="text-[10px] font-num text-slate-400 block">${Q.formatCompactNumber(res.qtyCoin)} ${base}</span>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-lg p-2">
+          <span class="text-[10px] text-hc-sub block">Margin Terpakai</span>
+          <b class="font-num text-hc-gold">$${res.requiredMarginUsdt.toFixed(2)}</b>
+          <span class="text-[10px] font-num text-slate-400 block">SL dist: ${res.stopDistPct.toFixed(2)}%</span>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-lg p-2">
+          <span class="text-[10px] text-hc-sub block">Est. Rugi (SL)</span>
+          <b class="font-num text-hc-red">-$${res.estLossSlUsdt.toFixed(2)}</b>
+          <span class="text-[10px] font-num text-slate-400 block">Liq: $${Q.formatPrice(res.estLiqPrice)}</span>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-lg p-2">
+          <span class="text-[10px] text-hc-sub block">Est. Profit TP1 / TPF</span>
+          <b class="font-num text-hc-green">+$${res.estProfitTp1Usdt.toFixed(1)} / +$${res.estProfitTpFinalUsdt.toFixed(1)}</b>
+        </div>
+      </div>
+      ${capHtml}${warnHtml}
+    `;
+  }
+
+  function renderMastercallCard(d, options = {}) {
+    const card = document.getElementById('aiAnalysisCard');
+    const body = document.getElementById('aiAnalysisBody');
+    const modelBadge = document.getElementById('aiModelUsedBadge');
+    const payloadBadge = document.getElementById('aiPayloadBadge');
+    if (!card || !body) return;
+
+    const isLong = (d.direction || 'SHORT').toUpperCase() === 'LONG';
+    const dir = isLong ? 'LONG' : 'SHORT';
+    const confNum = Math.round(Number(d.confidence) || 65);
+    const tier = Q.getConfidenceTier(confNum);
+    const esc = Q.escapeHtml;
+
+    state.activeSignal = d;
+    state.lastGeneratedSignalText = buildPlainTextMastercall(d, confNum, tier);
+
+    if (modelBadge) modelBadge.textContent = options.modelLabel || (d.source === 'ai' ? 'Gemini AI + Quant' : 'Local Quant 4-TF');
+    if (payloadBadge && options.payloadLabel) payloadBadge.textContent = options.payloadLabel;
+
+    card.classList.remove('hidden');
+    card.className = `bg-hc-card border-2 ${tier.tier === 'green' ? 'border-hc-green/80' : tier.tier === 'yellow' ? 'border-hc-gold/80' : 'border-hc-red/80'} rounded-2xl p-3.5 sm:p-5 shadow-2xl space-y-4`;
+
+    const autoCorrBanner = d.levelsAutoCorrected
+      ? `<div class="p-2.5 rounded-xl bg-hc-gold/15 border border-hc-gold/70 text-[11px] text-amber-200 font-bold">🛡️ Auto-Correction: Level harga dari AI dikoreksi otomatis ke kalibrasi ATR(14) karena urutan/R:R tidak valid.</div>`
+      : '';
+    const extraBanner = options.bannerHtml || '';
+
+    body.innerHTML = `
+      <div id="aiRefiningBannerSlot">${extraBanner}</div>
+      ${autoCorrBanner}
+
+      <!-- TOP SUMMARY CARDS -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div class="bg-hc-bg border border-hc-border rounded-xl p-3.5 flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-hc-sub block">PAIR &amp; ARAH EKSEKUSI</span>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-base sm:text-lg font-black text-white">${esc(d.pair)}</span>
+              <span class="px-2.5 py-0.5 rounded-md text-xs font-black ${isLong ? 'bg-hc-green text-black' : 'bg-hc-red text-white'}">${dir}</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] text-hc-sub block">Target R:R</span>
+            <span class="font-num text-sm font-extrabold text-hc-cyan">1 : ${d.levels ? d.levels.rrFinal.toFixed(2) : '1.50'}</span>
+          </div>
+        </div>
+
+        <div class="border-2 ${tier.cardBorder} rounded-xl p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-200">KEYAKINAN SETUP</span>
+            <span class="px-2 py-0.5 rounded-md border text-[10px] font-black ${tier.badgeClass}">${esc(tier.label)}</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span class="font-num text-2xl font-black ${tier.textClass}">${confNum}%</span>
+            <span class="text-[11px] text-slate-300 truncate">${tier.tier === 'green' ? 'Konfluensi kuat 4-TF' : tier.tier === 'yellow' ? 'Konfirmasi parsial — teliti' : 'Sinyal lemah — skip'}</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-hc-bg overflow-hidden">
+            <div class="h-full ${tier.barClass} rounded-full transition-all duration-300" style="width: ${confNum}%"></div>
+          </div>
+        </div>
+
+        <div class="bg-hc-bg border border-hc-border rounded-xl p-3.5 flex flex-col justify-between gap-2">
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div><span class="text-hc-sub">Mode:</span> <b class="text-hc-gold">ONE ENTRY</b></div>
+            <div><span class="text-hc-sub">Valid:</span> <b class="text-white">90 Menit</b></div>
+            <div><span class="text-hc-sub">SL:</span> <b class="text-hc-cyan">ATR DINAMIS</b></div>
+            <div><span class="text-hc-sub">Chart:</span> <b class="text-hc-green">OVERLAY ON</b></div>
+          </div>
+          <button type="button" onclick="copyMastercallSignal()" class="w-full py-1.5 px-3 rounded-lg bg-hc-elevated hover:bg-hc-border border border-hc-border text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>📋</span><span>Copy Signal</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- FINAL SIGNAL QUICK BOX -->
+      <div class="bg-hc-bg border-2 ${isLong ? 'border-hc-green/70' : 'border-hc-red/70'} rounded-xl p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-num">
+        <div>
+          <span class="text-[10px] text-hc-gold font-sans font-bold block">ENTRY (${dir})</span>
+          <span class="text-sm sm:text-base font-black text-hc-gold">${esc(d.entryPrice)}</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-hc-red font-sans font-bold block">STOP LOSS</span>
+          <span class="text-sm sm:text-base font-black text-hc-red">${esc(d.slFinal)}</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-hc-cyan font-sans font-bold block">TP1 (Geser BEP)</span>
+          <span class="text-sm sm:text-base font-black text-hc-cyan">${esc(d.tp1Price)}</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-hc-green font-sans font-bold block">TP FINAL</span>
+          <span class="text-sm sm:text-base font-black text-hc-green">${esc(d.tpFinalPrice)}</span>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE POSITION & RISK CALCULATOR -->
+      <div class="bg-hc-bg border border-hc-border rounded-xl p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="text-xs font-black text-white">🧮 Kalkulator Posisi &amp; Risiko Futures</h4>
+          <span class="text-[10px] text-slate-400">Otomatis cek jarak likuidasi</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] text-hc-sub block mb-0.5">Modal (USDT)</label>
+            <input id="calcMargin" type="number" min="1" step="10" value="${state.posCalc.marginUsdt}" oninput="updatePositionCalcUI()" class="w-full px-2.5 py-1.5 rounded-lg bg-hc-card border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-gold" />
+          </div>
+          <div>
+            <label class="text-[10px] text-hc-sub block mb-0.5">Risk (%)</label>
+            <input id="calcRiskPct" type="number" min="0.1" max="50" step="0.5" value="${state.posCalc.riskPct}" oninput="updatePositionCalcUI()" class="w-full px-2.5 py-1.5 rounded-lg bg-hc-card border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-gold" />
+          </div>
+          <div>
+            <label class="text-[10px] text-hc-sub block mb-0.5">Leverage (x)</label>
+            <input id="calcLeverage" type="number" min="1" max="125" step="1" value="${state.posCalc.leverage}" oninput="updatePositionCalcUI()" class="w-full px-2.5 py-1.5 rounded-lg bg-hc-card border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-gold" />
+          </div>
+        </div>
+        <div id="posCalcResult"></div>
+      </div>
+
+      <!-- COLLAPSIBLE FULL ANALYSIS DOCUMENT -->
+      <details class="bg-hc-bg border border-hc-border rounded-xl overflow-hidden group" open>
+        <summary class="px-4 py-3 cursor-pointer flex items-center justify-between text-xs font-black text-white bg-hc-elevated/50 hover:bg-hc-elevated transition select-none">
+          <span>📄 Rincian Analisa Lengkap MUAK ULTIMATE</span>
+          <span class="text-slate-400 text-[10px] group-open:rotate-180 transition-transform">▼</span>
+        </summary>
+        <div class="p-4 space-y-3.5 text-xs sm:text-[13px] leading-relaxed text-slate-100 border-t border-hc-border">
+          <div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">BIAS</div>
+            <div class="text-sm font-black ${isLong ? 'text-hc-green' : 'text-hc-red'}">
+              ${isLong ? 'LONG 🟢' : 'SHORT 🔴'} <span class="text-white font-bold">(${esc(d.confluenceHeadline)})</span>
+            </div>
+            <ul class="mt-2 space-y-1.5 text-slate-200">
+              ${(d.alasanKuat || []).map(item => `<li class="pl-3 border-l-2 border-hc-gold/70">${esc(item)}</li>`).join('')}
+            </ul>
+          </div>
+
+          <div class="pt-2.5 border-t border-hc-border">
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">ONE ENTRY &amp; STOP LOSS</div>
+            <ul class="mt-1.5 space-y-1 text-slate-200">
+              ${(d.entryKenapa || []).map(k => `<li class="pl-3 border-l-2 border-hc-border">${esc(k)}</li>`).join('')}
+            </ul>
+            <div class="mt-2 bg-hc-card border border-hc-border rounded-lg p-2.5 font-num text-[11px] text-slate-200">
+              <span class="text-slate-400 block">${esc(d.slAnchorDesc)}</span>
+              <span class="font-bold text-white">${esc(d.slMathFormula)}</span>
+            </div>
+            <ul class="mt-1.5 space-y-1 text-slate-200">
+              ${(d.slKelebihan || []).map(kl => `<li><span class="text-hc-green font-bold">✔</span> ${esc(kl)}</li>`).join('')}
+            </ul>
+          </div>
+
+          <div class="pt-2.5 border-t border-hc-border space-y-1.5">
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">TAKE PROFIT &amp; RISK–REWARD</div>
+            <p><b class="text-hc-cyan font-num">TP1 ${esc(d.tp1Price)}:</b> ${esc(d.tp1Reason)}</p>
+            <p><b class="text-hc-green font-num">TP FINAL ${esc(d.tpFinalPrice)}:</b> ${esc(d.tpFinalReason)}</p>
+            <p class="font-num text-[11px] text-slate-300">${esc(d.riskSummary)}</p>
+            <p class="font-num text-[11px] text-slate-300">${esc(d.rewardSummary)}</p>
+            <p class="font-bold text-hc-cyan">${esc(d.rrSummary)}</p>
+          </div>
+
+          <div class="pt-2.5 border-t border-hc-border space-y-1">
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">VALIDASI &amp; MOMENTUM EXPIRY</div>
+            <ul class="space-y-1 text-slate-200">
+              ${(d.validasiList || []).map(v => `<li><span class="text-hc-green font-bold">✔</span> ${esc(v)}</li>`).join('')}
+            </ul>
+            <p class="pt-1 text-slate-200">${esc(d.expiryCondition)} <b class="text-hc-red">➡ Sinyal hangus.</b></p>
+          </div>
+        </div>
+      </details>
+    `;
+
+    updatePositionCalcUI();
+    scheduleChartRepaint(true);
+  }
+
+  async function runGaskanAnalysis() {
+    if (state.mode !== 'futures') {
+      switchMode('futures');
+    }
+
+    const btn = document.getElementById('btnGaskanPnl');
+    const card = document.getElementById('aiAnalysisCard');
+
+    // Ensure fresh chart data matching the active symbol
+    if (state.chartsSymbol !== state.futuresSymbol || !Object.keys(state.chartsData).length) {
+      showToast(`Memuat data ${state.futuresSymbol} terlebih dahulu...`, 'info');
+      await refreshFuturesData();
+    }
+    if (!Object.keys(state.chartsData).length) {
+      showToast('Data chart belum tersedia, coba refresh.', 'error');
+      return;
+    }
+
+    cancelActiveGeminiRequest();
+    state.analysisCancelled = false;
+    state.isAnalyzing = true;
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/></svg><span>ANALISA...</span>`;
+    }
+
+    let elapsedInterval = null;
+    try {
+      const metrics = Q.collectTelemetryMetrics(state.futuresSymbol, state.ticker, state.chartsData, state.futuresMeta);
+      const snapshotText = Q.buildTechnicalSnapshotSummary(metrics);
+      const payloadBytes = new Blob([snapshotText]).size;
+      const payloadLabel = `4-TF • ${(payloadBytes / 1024).toFixed(1)} KB`;
+
+      // STAGE 1: INSTANT LOCAL QUANT RESULT (<50ms)
+      const localResult = Q.generateFullLocalMastercall(metrics);
+      const hasApiKey = state.apiKey && state.apiKey.trim().length > 10;
+
+      const stage1Banner = hasApiKey
+        ? `<div id="aiRefiningBanner" class="p-2.5 rounded-xl bg-hc-cyan/15 border border-hc-cyan/60 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-2">
+            <span class="flex items-center gap-2 font-bold">
+              <span class="w-2 h-2 rounded-full bg-hc-cyan live-dot"></span>
+              <span>Hasil instan aktif • Menyempurnakan dengan Gemini (${Q.escapeHtml(state.geminiModel)})... <span id="aiElapsedSec" class="font-num text-hc-gold">0</span>d</span>
+            </span>
+            <button type="button" onclick="cancelActiveGeminiRequest()" class="px-2.5 py-1 rounded-lg bg-hc-elevated hover:bg-hc-border border border-hc-border text-[11px] font-bold text-white">Batal AI</button>
+          </div>`
+        : `<div class="p-2.5 rounded-xl bg-hc-gold/15 border border-hc-gold/60 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>⚡ Hasil instan dari <b>Quant Engine 4-TF</b> (API Key Gemini kosong).</span>
+            <button type="button" onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-hc-gold text-black font-black text-[11px]">Isi API Key</button>
+          </div>`;
+
+      renderMastercallCard(localResult, {
+        modelLabel: hasApiKey ? 'Local Quant (AI Refining...)' : 'Local Quant Engine 4-TF',
+        payloadLabel,
+        bannerHtml: stage1Banner
+      });
+
+      const histId = addSignalToHistory(localResult);
+      state.activeSignalHistoryId = histId;
+      card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      // STAGE 2: FAST AI REFINEMENT (non-blocking UX)
+      if (hasApiKey) {
+        const startTime = Date.now();
+        elapsedInterval = setInterval(() => {
+          const secEl = document.getElementById('aiElapsedSec');
+          if (secEl) secEl.textContent = String(Math.floor((Date.now() - startTime) / 1000));
+        }, 1000);
+
+        try {
+          const apiOut = await callGeminiMastercallAPI(snapshotText, metrics);
+          if (!state.analysisCancelled && state.futuresSymbol === metrics.sym) {
+            const validated = Q.validateAndSanitizeMastercall(apiOut.result, metrics, localResult);
+            renderMastercallCard(validated, {
+              modelLabel: `${apiOut.modelUsed} + Validasi Quant`,
+              payloadLabel,
+              bannerHtml: `<div class="p-2.5 rounded-xl bg-hc-green/15 border border-hc-green/60 text-[11px] text-emerald-200 font-bold">✓ Disempurnakan oleh ${Q.escapeHtml(apiOut.modelUsed)} dalam ${Math.max(1, Math.round((Date.now() - startTime) / 1000))} detik &amp; lolos validasi matematika.</div>`
+            });
+            updateSignalInHistory(histId, validated);
+            showToast(`Analisa AI (${apiOut.modelUsed}) selesai!`, 'success');
+          }
+        } catch (aiErr) {
+          if (!aiErr.cancelled && !state.analysisCancelled) {
+            const banner = document.getElementById('aiRefiningBanner');
+            if (banner) {
+              banner.className = 'p-2.5 rounded-xl bg-hc-red/15 border border-hc-red/70 text-[11px] text-red-200 flex items-start gap-2';
+              banner.innerHTML = `<span class="font-black text-hc-red shrink-0">⚠️ AI Fallback:</span><span>${Q.escapeHtml(aiErr.message)} — Hasil Kuantitatif Lokal 4-TF tetap valid digunakan.</span>`;
+            }
+            const mb = document.getElementById('aiModelUsedBadge');
+            if (mb) mb.textContent = 'Local Quant 4-TF (AI Offline)';
+          }
+        }
+      }
+    } finally {
+      if (elapsedInterval) clearInterval(elapsedInterval);
+      state.isAnalyzing = false;
+      state.activeAbortController = null;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = `<span>⚡</span><span>GASKAN PnL</span>`;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 9. SIGNAL HISTORY & AUTO-AUDIT
+  // =========================================================================
+  function saveSignalHistory() {
+    safeSetStorage('harcrypt_signal_history', JSON.stringify(state.signalHistory.slice(0, MAX_HISTORY)));
+    updateHistoryCountBadge();
+  }
+
+  function addSignalToHistory(d) {
+    const id = 'sig_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const entry = {
+      id,
+      timestamp: Date.now(),
+      pair: d.pair,
+      direction: d.direction,
+      confidence: d.confidence,
+      entry: d.levels.entry,
+      sl: d.levels.sl,
+      tp1: d.levels.tp1,
+      tpFinal: d.levels.tpFinal,
+      rrFinal: d.levels.rrFinal,
+      source: d.source || 'local',
+      status: 'ACTIVE'
+    };
+    state.signalHistory.unshift(entry);
+    if (state.signalHistory.length > MAX_HISTORY) {
+      state.signalHistory = state.signalHistory.slice(0, MAX_HISTORY);
+    }
+    saveSignalHistory();
+    return id;
+  }
+
+  function updateSignalInHistory(id, d) {
+    const idx = state.signalHistory.findIndex(h => h.id === id);
+    if (idx === -1) return;
+    state.signalHistory[idx] = {
+      ...state.signalHistory[idx],
+      direction: d.direction,
+      confidence: d.confidence,
+      entry: d.levels.entry,
+      sl: d.levels.sl,
+      tp1: d.levels.tp1,
+      tpFinal: d.levels.tpFinal,
+      rrFinal: d.levels.rrFinal,
+      source: d.source || 'ai'
+    };
+    saveSignalHistory();
+  }
+
+  function autoAuditSignalHistory(symbol, livePrice) {
+    if (!isFinite(livePrice) || livePrice <= 0) return;
+    const now = Date.now();
+    let changed = false;
+
+    state.signalHistory.forEach(item => {
+      if (item.status !== 'ACTIVE' && item.status !== 'TP1') return;
+      if (now - item.timestamp > SIGNAL_EXPIRY_MS && item.status === 'ACTIVE') {
+        item.status = 'EXPIRED';
+        changed = true;
+        return;
+      }
+      if (item.pair !== symbol) return;
+      const isLong = item.direction === 'LONG';
+      if (isLong) {
+        if (livePrice >= item.tpFinal) { item.status = 'TP_FINAL'; changed = true; }
+        else if (livePrice <= item.sl) { item.status = 'SL'; changed = true; }
+        else if (item.status === 'ACTIVE' && livePrice >= item.tp1) { item.status = 'TP1'; changed = true; }
+      } else {
+        if (livePrice <= item.tpFinal) { item.status = 'TP_FINAL'; changed = true; }
+        else if (livePrice >= item.sl) { item.status = 'SL'; changed = true; }
+        else if (item.status === 'ACTIVE' && livePrice <= item.tp1) { item.status = 'TP1'; changed = true; }
+      }
+    });
+
+    if (changed) {
+      saveSignalHistory();
+      if (state.mode === 'history') renderHistoryView();
+    }
+  }
+
+  function setHistoryStatus(id, status) {
+    const item = state.signalHistory.find(h => h.id === id);
+    if (!item) return;
+    item.status = status;
+    saveSignalHistory();
+    renderHistoryView();
+  }
+
+  function deleteHistoryItem(id) {
+    state.signalHistory = state.signalHistory.filter(h => h.id !== id);
+    saveSignalHistory();
+    renderHistoryView();
+  }
+
+  function clearAllHistory() {
+    if (!state.signalHistory.length) return;
+    state.signalHistory = [];
+    saveSignalHistory();
+    renderHistoryView();
+    showToast('Riwayat sinyal dibersihkan.', 'info');
+  }
+
+  function renderHistoryView() {
+    const wrap = document.getElementById('historyContent');
+    if (!wrap) return;
+
+    const total = state.signalHistory.length;
+    const wins = state.signalHistory.filter(h => h.status === 'TP1' || h.status === 'TP_FINAL').length;
+    const losses = state.signalHistory.filter(h => h.status === 'SL').length;
+    const decided = wins + losses;
+    const winrate = decided > 0 ? (wins / decided) * 100 : 0;
+
+    const statusBadgeMap = {
+      ACTIVE: 'bg-hc-cyan/20 text-hc-cyan border-hc-cyan/50',
+      TP1: 'bg-hc-gold/20 text-hc-gold border-hc-gold/60',
+      TP_FINAL: 'bg-hc-green/20 text-hc-green border-hc-green/60',
+      SL: 'bg-hc-red/20 text-hc-red border-hc-red/60',
+      EXPIRED: 'bg-hc-elevated text-slate-400 border-hc-border'
+    };
+
+    const statusLabelMap = {
+      ACTIVE: 'AKTIF',
+      TP1: 'HIT TP1',
+      TP_FINAL: 'HIT TPF',
+      SL: 'HIT SL',
+      EXPIRED: 'EXPIRED'
+    };
+
+    wrap.innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-hc-card border border-hc-border rounded-xl p-3">
+          <span class="text-[10px] text-hc-sub block">Total Sinyal</span>
+          <b class="font-num text-lg font-black text-white">${total}</b>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-xl p-3">
+          <span class="text-[10px] text-hc-sub block">Win (TP1/TPF)</span>
+          <b class="font-num text-lg font-black text-hc-green">${wins}</b>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-xl p-3">
+          <span class="text-[10px] text-hc-sub block">Loss (SL)</span>
+          <b class="font-num text-lg font-black text-hc-red">${losses}</b>
+        </div>
+        <div class="bg-hc-card border border-hc-border rounded-xl p-3">
+          <span class="text-[10px] text-hc-sub block">Winrate</span>
+          <b class="font-num text-lg font-black text-hc-gold">${decided > 0 ? winrate.toFixed(1) + '%' : '--'}</b>
+        </div>
+      </div>
+
+      ${total === 0 ? `
+        <div class="bg-hc-card border border-hc-border rounded-xl p-8 text-center space-y-2">
+          <p class="text-sm font-black text-white">Belum ada riwayat sinyal</p>
+          <p class="text-xs text-slate-400">Tekan tombol <b class="text-hc-gold">⚡ GASKAN PnL</b> di tab Futures untuk mulai mencatat performa sinyal.</p>
+        </div>
+      ` : `
+        <div class="flex justify-end">
+          <button type="button" onclick="clearAllHistory()" class="px-3 py-1.5 rounded-lg bg-hc-card hover:bg-hc-red/20 border border-hc-border text-[11px] font-bold text-slate-300 hover:text-hc-red transition">Hapus Semua Riwayat</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.signalHistory.map(item => {
+            const isLong = item.direction === 'LONG';
+            const cls = statusBadgeMap[item.status] || statusBadgeMap.ACTIVE;
+            const lbl = statusLabelMap[item.status] || item.status;
+            return `
+              <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-black text-white">${Q.escapeHtml(item.pair)}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-black ${isLong ? 'bg-hc-green text-black' : 'bg-hc-red text-white'}">${Q.escapeHtml(item.direction)}</span>
+                    <span class="text-[10px] font-num font-bold text-hc-gold">${item.confidence}%</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-hc-elevated text-slate-300 font-bold">${item.source === 'ai' ? 'AI' : 'QUANT'}</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400 font-num">${formatWibDateTime(item.timestamp)}</span>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded border ${cls}">${lbl}</span>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-num bg-hc-bg rounded-lg p-2.5 border border-hc-border">
+                  <div><span class="text-hc-sub font-sans">Entry:</span> <b class="text-hc-gold">${Q.formatPrice(item.entry)}</b></div>
+                  <div><span class="text-hc-sub font-sans">SL:</span> <b class="text-hc-red">${Q.formatPrice(item.sl)}</b></div>
+                  <div><span class="text-hc-sub font-sans">TP1:</span> <b class="text-hc-cyan">${Q.formatPrice(item.tp1)}</b></div>
+                  <div><span class="text-hc-sub font-sans">TPF:</span> <b class="text-hc-green">${Q.formatPrice(item.tpFinal)}</b></div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="text-[10px] font-num text-slate-400">R:R 1 : ${Number(item.rrFinal || 0).toFixed(2)}</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick="setHistoryStatus('${item.id}', 'TP1')" class="px-2 py-1 rounded bg-hc-elevated hover:bg-hc-gold hover:text-black text-[10px] font-bold text-hc-gold transition">TP1</button>
+                    <button type="button" onclick="setHistoryStatus('${item.id}', 'TP_FINAL')" class="px-2 py-1 rounded bg-hc-elevated hover:bg-hc-green hover:text-black text-[10px] font-bold text-hc-green transition">TPF</button>
+                    <button type="button" onclick="setHistoryStatus('${item.id}', 'SL')" class="px-2 py-1 rounded bg-hc-elevated hover:bg-hc-red hover:text-white text-[10px] font-bold text-hc-red transition">SL</button>
+                    <button type="button" onclick="deleteHistoryItem('${item.id}')" class="px-2 py-1 rounded bg-hc-elevated hover:bg-hc-border text-[10px] font-bold text-slate-400 hover:text-white transition">✕</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    `;
+  }
+
+  // =========================================================================
+  // 10. MODE 2: NAIK / TURUN (100 SESSIONS • 23:00 WIB CYCLE)
+  // =========================================================================
+  function selectNtDuration(dur) {
+    if (!['5m', '15m', '1h', '1d'].includes(dur)) return;
+    state.ntDuration = dur;
+    safeSetStorage('harcrypt_nt_dur', dur);
+
+    document.querySelectorAll('.nt-dur-btn').forEach(btn => {
+      btn.className = 'nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white';
+    });
+    const activeBtn = document.getElementById(`ntDur_${dur}`);
+    if (activeBtn) activeBtn.className = 'nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-extrabold transition bg-hc-gold text-black';
+    refreshNaikTurunData(true);
+  }
+
+  async function fetchHistoricalSubCandlesForAudit(symbol, subInterval, neededBars) {
+    let collected = [];
+    let endTime = undefined;
+    const maxBatch = 1000;
+
+    try {
+      while (collected.length < neededBars) {
+        const batchLimit = Math.min(maxBatch, neededBars - collected.length);
+        const endParam = endTime ? `&endTime=${endTime - 1}` : '';
+        const fapiUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${subInterval}&limit=${batchLimit}${endParam}`;
+        const spotUrl = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${subInterval}&limit=${batchLimit}${endParam}`;
+        const visionUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${subInterval}&limit=${batchLimit}${endParam}`;
+
+        const raw = await fetchWithFallback(fapiUrl, spotUrl, visionUrl);
+        if (!Array.isArray(raw) || raw.length === 0) break;
+
+        const parsed = raw.map(k => ({
+          openTime: Number(k[0]),
+          open: parseFloat(k[1]),
+          high: parseFloat(k[2]),
+          low: parseFloat(k[3]),
+          close: parseFloat(k[4]),
+          closeTime: Number(k[6])
+        }));
+
+        collected = parsed.concat(collected);
+        endTime = parsed[0].openTime;
+        if (raw.length < batchLimit) break;
+      }
+    } catch (err) {}
+
+    if (collected.length < 100) {
+      updateConnBadge('synthetic', 'Mode Simulasi Offline');
+      return generateSyntheticKlines(symbol, subInterval, neededBars);
+    }
+    return collected;
+  }
+
+  async function computeNaikTurunAudit(durationKey) {
+    const symbol = state.ntSymbol;
+    const cfg = NT_CONFIG[durationKey];
+    const totalNeededBars = (102 * cfg.stepsPerSession) + 10;
+    const bars = await fetchHistoricalSubCandlesForAudit(symbol, cfg.subInterval, totalNeededBars);
+
+    const buckets = new Map();
+    bars.forEach(b => {
+      const sessionStart = Q.getSessionWindowMs(b.openTime, durationKey).start;
+      if (!buckets.has(sessionStart)) buckets.set(sessionStart, []);
+      buckets.get(sessionStart).push(b);
+    });
+
+    const sortedStarts = Array.from(buckets.keys()).sort((a, b) => a - b);
+    const nowMs = Date.now();
+    const currentWin = Q.getSessionWindowMs(nowMs, durationKey);
+    const currentSessionStart = currentWin.start;
+
+    const completedSessions = [];
+    for (const sStart of sortedStarts) {
+      if (sStart >= currentSessionStart) continue;
+      const list = buckets.get(sStart);
+      if (list && list.length === cfg.stepsPerSession) {
+        list.sort((a, b) => a.openTime - b.openTime);
+        completedSessions.push({
+          start: sStart,
+          bars: list,
+          open: list[0].open,
+          finalClose: list[list.length - 1].close
+        });
+      }
+    }
+
+    const last100 = completedSessions.slice(-100);
+    const totalSessions = last100.length || 1;
+    const activeBars = (buckets.get(currentSessionStart) || []).sort((a, b) => a.openTime - b.openTime);
+    const activeOpen = activeBars.length > 0 ? activeBars[0].open : (state.ticker.lastPrice || BASE_PRICES[symbol] || 100);
+    const activeCurrent = state.ticker.lastPrice || (activeBars.length > 0 ? activeBars[activeBars.length - 1].close : activeOpen);
+
+    const checkpoints = [];
+    for (let k = 1; k < cfg.stepsPerSession; k++) {
+      const minuteOrHourNum = durationKey === '1h' ? k * 5 : k;
+      let matchCount = 0, upCount = 0, upMatch = 0, downCount = 0, downMatch = 0;
+
+      for (const sess of last100) {
+        const cpClose = sess.bars[k - 1].close;
+        const cpUp = cpClose >= sess.open;
+        const finalUp = sess.finalClose >= sess.open;
+        if (cpUp === finalUp) matchCount++;
+        if (cpUp) { upCount++; if (finalUp) upMatch++; }
+        else { downCount++; if (!finalUp) downMatch++; }
+      }
+
+      const totalAcc = (matchCount / totalSessions) * 100;
+      const upAcc = upCount > 0 ? (upMatch / upCount) * 100 : totalAcc;
+      const downAcc = downCount > 0 ? (downMatch / downCount) * 100 : totalAcc;
+
+      const cpCloseTime = currentSessionStart + k * cfg.subMs;
+      const isPassed = nowMs >= cpCloseTime && activeBars.length >= k;
+      const liveBarClose = isPassed ? activeBars[k - 1].close : null;
+      const liveDir = isPassed ? (liveBarClose >= activeOpen ? 'NAIK' : 'TURUN') : null;
+      const cpLabel = durationKey === '1d'
+        ? formatWibTime(cpCloseTime, false)
+        : `${cfg.stepUnitLabel}${minuteOrHourNum}`;
+
+      checkpoints.push({
+        stepIndex: k,
+        displayValue: minuteOrHourNum,
+        label: cpLabel,
+        totalAcc, upAcc, downAcc,
+        isPassed, liveDir, liveBarClose
+      });
+    }
+
+    return {
+      symbol, durationKey, cfg,
+      sessionCount: last100.length,
+      currentSessionStart,
+      currentSessionEnd: currentWin.end,
+      activeOpen, activeCurrent,
+      checkpoints
+    };
+  }
+
+  function updateLiveSessionHeader(audit) {
+    if (!audit) return;
+    const nowMs = Date.now();
+    const elapsedMs = Math.max(0, nowMs - audit.currentSessionStart);
+    const remainMs = Math.max(0, audit.currentSessionEnd - nowMs);
+    const currentPrice = state.ticker.lastPrice || audit.activeCurrent;
+    const isUp = currentPrice >= audit.activeOpen;
+    const diffPct = audit.activeOpen ? ((currentPrice - audit.activeOpen) / audit.activeOpen) * 100 : 0;
+
+    const winEl = document.getElementById('ntSessionWindow');
+    const openEl = document.getElementById('ntSessionOpen');
+    const nowEl = document.getElementById('ntSessionNow');
+    const dirEl = document.getElementById('ntSessionDir');
+    const tmrEl = document.getElementById('ntSessionTimer');
+
+    if (winEl) winEl.textContent = `${formatWibTime(audit.currentSessionStart, false)} → ${formatWibTime(audit.currentSessionEnd, false)}`;
+    if (openEl) openEl.textContent = Q.formatPrice(audit.activeOpen);
+    if (nowEl) nowEl.textContent = Q.formatPrice(currentPrice);
+    if (dirEl) {
+      dirEl.textContent = `${isUp ? '▲ NAIK' : '▼ TURUN'} (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%)`;
+      dirEl.className = `font-num text-xs font-extrabold ${isUp ? 'text-hc-green' : 'text-hc-red'}`;
+    }
+    if (tmrEl) {
+      const formatHMS = (ms) => {
+        const totalSec = Math.floor(Math.max(0, ms) / 1000);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      };
+      tmrEl.textContent = `${formatHMS(elapsedMs)} / ${formatHMS(remainMs)}`;
+    }
+  }
+
+  function renderNaikTurunUI(audit) {
+    const container = document.getElementById('ntAuditContent');
+    if (!container || !audit) return;
+    updateLiveSessionHeader(audit);
+
+    const dur = audit.durationKey;
+    const top5 = [...audit.checkpoints].sort((a, b) => b.totalAcc - a.totalAcc).slice(0, 5);
+    const fixedIntervals = audit.checkpoints.filter(cp => {
+      if (dur === '5m') return true;
+      if (dur === '15m') return cp.displayValue % 2 === 0;
+      if (dur === '1h') return cp.displayValue % 5 === 0;
+      return true;
+    });
+
+    const intervalSectionTitle = dur === '5m'
+      ? 'Rincian Interval Tetap Tiap 1 Menit (Menit ke-1 s/d 4)'
+      : dur === '15m'
+        ? 'Rincian Interval Tetap Tiap 2 Menit (Menit ke-2 s/d 14)'
+        : dur === '1h'
+          ? 'Rincian Interval Tetap Tiap 5 Menit (Menit ke-5 s/d 55)'
+          : 'Rincian Interval Tetap Tiap 1 Jam (Siklus 23:00 WIB → 23:00 WIB)';
+
+    const intervalSubtitle = dur === '1d'
+      ? 'Siklus 1 Hari close jam 23:00 WIB: cek arah penutupan tiap jam saat ini (NAIK / TURUN), lalu lihat probabilitas N atau T dari 100 sesi terakhir.'
+      : 'Cek arah penutupan tiap interval saat ini (NAIK / TURUN), lalu lihat probabilitas N (jika Naik) atau T (jika Turun) dari 100 sesi terakhir.';
+
+    container.innerHTML = `
+      <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 space-y-3 shadow-md">
+        <div>
+          <h3 class="text-xs sm:text-sm font-black text-hc-gold flex items-center gap-1.5">
+            <span>🏆</span><span>Ranking Waktu Akurasi Tertinggi (${audit.sessionCount} Sesi)</span>
+          </h3>
+          <p class="text-[11px] text-slate-300 mt-0.5">Peringkat titik waktu paling konsisten searah dengan hasil penutupan akhir sesi.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          ${top5.map((cp, idx) => {
+            const badge = cp.isPassed
+              ? (cp.liveDir === 'NAIK'
+                  ? `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-hc-green text-black">▲ NAIK</span>`
+                  : `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-hc-red text-white">▼ TURUN</span>`)
+              : `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-hc-elevated text-slate-300 border border-hc-border">Belum</span>`;
+            return `
+              <div class="bg-hc-bg border ${cp.isPassed ? 'border-hc-gold' : 'border-hc-border'} rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-num font-black text-hc-gold">#${idx + 1} • ${Q.escapeHtml(cp.label)}</span>
+                  ${badge}
+                </div>
+                <div class="flex items-baseline justify-between">
+                  <span class="text-[10px] text-slate-300">Sama Akhir</span>
+                  <span class="font-num text-base font-black text-white">${cp.totalAcc.toFixed(1)}%</span>
+                </div>
+                <div class="text-[10px] font-num text-slate-300 flex justify-between border-t border-hc-border pt-1.5">
+                  <span>N: <b class="text-hc-green">${cp.upAcc.toFixed(0)}%</b></span>
+                  <span>T: <b class="text-hc-red">${cp.downAcc.toFixed(0)}%</b></span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 space-y-3 shadow-md">
+        <div>
+          <h3 class="text-xs sm:text-sm font-black text-white">${intervalSectionTitle}</h3>
+          <p class="text-[11px] text-slate-300 mt-0.5">${intervalSubtitle}</p>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+          ${fixedIntervals.map(cp => {
+            const cardBorder = cp.isPassed
+              ? (cp.liveDir === 'NAIK' ? 'border-hc-green bg-hc-green/[0.08]' : 'border-hc-red bg-hc-red/[0.08]')
+              : 'border-hc-border bg-hc-bg';
+            const stateTag = cp.isPassed
+              ? (cp.liveDir === 'NAIK'
+                  ? `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-hc-green text-black">NAIK</span>`
+                  : `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-hc-red text-white">TURUN</span>`)
+              : `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-hc-elevated text-slate-300">Belum</span>`;
+            return `
+              <div class="border ${cardBorder} rounded-xl p-2.5 flex flex-col justify-between gap-2">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold text-white truncate">${Q.escapeHtml(cp.label)}</span>
+                  ${stateTag}
+                </div>
+                <div>
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[10px] text-slate-300">100-Sesi</span>
+                    <span class="font-num text-sm font-black ${cp.isPassed ? 'text-hc-gold' : 'text-white'}">${cp.totalAcc.toFixed(1)}%</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-hc-elevated overflow-hidden mt-1">
+                    <div class="h-full ${cp.isPassed ? (cp.liveDir === 'NAIK' ? 'bg-hc-green' : 'bg-hc-red') : 'bg-hc-gold/85'} rounded-full" style="width: ${Math.min(100, cp.totalAcc)}%"></div>
+                  </div>
+                </div>
+                <div class="text-[10px] font-num text-slate-300 flex justify-between border-t border-hc-border/80 pt-1">
+                  <span>N: <b class="text-hc-green">${cp.upAcc.toFixed(0)}%</b></span>
+                  <span>T: <b class="text-hc-red">${cp.downAcc.toFixed(0)}%</b></span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // 11. EXPOSE HANDLERS & BOOTSTRAP
+  // =========================================================================
+  Object.assign(window, {
+    handleManualRefresh,
+    openSettingsModal,
+    closeSettingsModal,
+    toggleApiKeyVisibility,
+    fetchAndPopulateGeminiModels,
+    saveSettings,
+    selectCoin,
+    removeFuturesCoin,
+    toggleInlineAddCoin,
+    submitInlineAddCoin,
+    quickAddPair,
+    switchMode,
+    setChartLayout,
+    selectActiveTf,
+    toggleSignalOverlay,
+    selectNtDuration,
+    runGaskanAnalysis,
+    cancelActiveGeminiRequest,
+    closeAnalysisPanel,
+    copyMastercallSignal,
+    updatePositionCalcUI,
+    setHistoryStatus,
+    deleteHistoryItem,
+    clearAllHistory
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      connectBinanceLiveStream(getActiveSymbol());
+      refreshAllData(false);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.mode === 'futures') scheduleChartRepaint(false);
+  });
+
+  window.addEventListener('load', async () => {
+    initPWA();
+    updateWibClocks();
+    updateHistoryCountBadge();
+
+    const ntTag = document.getElementById('ntPairTag');
+    if (ntTag) ntTag.textContent = state.ntSymbol;
+
+    renderPairPills();
+    buildFuturesChartCards();
+
+    document.querySelectorAll('.nt-dur-btn').forEach(btn => {
+      btn.className = 'nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white';
+    });
+    const initDurBtn = document.getElementById(`ntDur_${state.ntDuration}`);
+    if (initDurBtn) initDurBtn.className = 'nt-dur-btn py-2 px-2.5 rounded-lg text-xs font-extrabold transition bg-hc-gold text-black';
+
+    await refreshAllData(true);
+
+    // Lightweight, mobile-battery-friendly timers
+    state.refreshTimer = setInterval(() => {
+      refreshAllData(false);
+    }, 15000);
+
+    state.tickerPollTimer = setInterval(() => {
+      pollFastLivePrice(getActiveSymbol());
+    }, 4000);
+
+    state.clockTimer = setInterval(() => {
+      updateWibClocks();
+      if (state.mode === 'naikturun') {
+        const cacheKey = `${state.ntSymbol}_${state.ntDuration}`;
+        if (state.ntCache[cacheKey]) {
+          updateLiveSessionHeader(state.ntCache[cacheKey].audit);
+        }
+      }
+    }, 1000);
+  });
+})();

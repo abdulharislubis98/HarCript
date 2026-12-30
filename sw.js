@@ -1,10 +1,13 @@
-const CACHE_NAME = 'harcript-v2.7-cache-v1';
+const CACHE_NAME = 'harcript-v3.0-cache-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './icons/icon-192x192.png',
-  './icons/icon-512x512.png'
+  './icon-192.png',
+  './icon-512.png',
+  './js/quant.js?v=3.0',
+  './js/chart.js?v=3.0',
+  './js/app.js?v=3.0'
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,6 +39,7 @@ self.addEventListener('fetch', (event) => {
   // Never cache live market API or Gemini API calls
   if (
     url.hostname.includes('binance.com') ||
+    url.hostname.includes('binance.vision') ||
     url.hostname.includes('generativelanguage.googleapis.com')
   ) {
     event.respondWith(
@@ -47,21 +51,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: cache-first with background refresh
+  // Same-origin static assets: network-first so updates deploy immediately on mobile
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const networkFetch = fetch(req)
-          .then((res) => {
-            if (res && res.status === 200) {
-              const clone = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || networkFetch;
-      })
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
     );
   }
 });
