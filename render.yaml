@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: harcript-binance-proxy
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: proxy-server
+    buildCommand: ""
+    startCommand: node server.js
+    healthCheckPath: /?action=health
+    envVars:
+      - key: BINANCE_API_KEY
+        sync: false
+      - key: BINANCE_API_SECRET
+        sync: false
+      - key: PROXY_PIN
+        sync: false

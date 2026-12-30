@@ -2631,14 +2631,15 @@ Output HANYA JSON valid (tanpa teks lain):
       return;
     }
     if (btn) btn.textContent = 'Menguji...';
-    if (hint) hint.textContent = 'Menghubungi Cloudflare Worker proxy...';
+    if (hint) hint.textContent = 'Menghubungi proxy (tunggu ~15–30d jika server free-tier baru bangun)...';
     try {
-      const data = await fetchJsonWithTimeout(`${base}/?action=health`, 6000);
+      const data = await fetchJsonWithTimeout(`${base}/?action=health`, 35000);
       if (data && data.ok) {
         const modeTxt = data.hasServerSecrets ? 'Server Secrets Aktif ✅' : 'Mode Key Lokal (belum ada Server Secrets)';
         const pinTxt = data.pinProtected ? ' • PIN Aktif' : '';
+        const locTxt = data.region || data.colo || '-';
         if (hint) {
-          hint.innerHTML = `<span class="text-hc-green font-bold">✓ OK v${Q.escapeHtml(data.version || '')} (${Q.escapeHtml(data.colo || '-')}) — ${modeTxt}${pinTxt}</span>`;
+          hint.innerHTML = `<span class="text-hc-green font-bold">✓ OK v${Q.escapeHtml(data.version || '')} (${Q.escapeHtml(locTxt)}) — ${modeTxt}${pinTxt}</span>`;
         }
         showToast('Proxy Binance Read-Only terhubung!', 'success');
       } else {
@@ -2666,6 +2667,10 @@ Output HANYA JSON valid (tanpa teks lain):
       btn.innerHTML = '<span class="animate-spin">⏳</span><span>Sync...</span>';
     }
 
+    const coldStartToastTimer = setTimeout(() => {
+      showToast('Server proxy sedang bangun (cold start), mohon tunggu sebentar...', 'info', 5000);
+    }, 4000);
+
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (state.proxyPin) headers['X-Proxy-Pin'] = state.proxyPin;
@@ -2674,7 +2679,7 @@ Output HANYA JSON valid (tanpa teks lain):
         : {};
 
       const controller = new AbortController();
-      const tid = setTimeout(() => controller.abort(), 10000);
+      const tid = setTimeout(() => controller.abort(), 35000);
       const res = await fetch(`${proxyBase}/?action=positions`, {
         method: 'POST',
         headers,
@@ -2682,12 +2687,13 @@ Output HANYA JSON valid (tanpa teks lain):
         body: JSON.stringify(bodyObj)
       });
       clearTimeout(tid);
+      clearTimeout(coldStartToastTimer);
 
       const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
       if (!res.ok || !data.ok) {
         const errCode = data?.error || `HTTP ${res.status}`;
         if (errCode === 'MISSING_API_CREDENTIALS' || errCode === 'CREDENTIALS_REQUIRED_VIA_SECRET_OR_POST') {
-          showToast('API Key Binance Read-Only belum dipasang di Cloudflare Secrets / Pengaturan API.', 'warn', 4500);
+          showToast('API Key Binance Read-Only belum dipasang di Env/Secrets proxy atau Pengaturan API.', 'warn', 4500);
           openSettingsModal();
           return;
         }
@@ -2720,8 +2726,10 @@ Output HANYA JSON valid (tanpa teks lain):
         showToast(`Sync berhasil! ${positions.length} posisi terbuka dimuat dari Binance.`, 'success');
       }
     } catch (err) {
-      showToast(`Sync Binance gagal: ${err.message}`, 'error', 4000);
+      clearTimeout(coldStartToastTimer);
+      showToast(`Sync Binance gagal: ${err.message}`, 'error', 4500);
     } finally {
+      clearTimeout(coldStartToastTimer);
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = '<span>🔄</span><span>Sync Binance</span>';

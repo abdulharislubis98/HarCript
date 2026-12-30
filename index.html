@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0B0E11" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="HarCript v3.1" />
-  <title>HarCript v3.1 — MUAK ULTIMATE &amp; HarCheck PRO</title>
+  <meta name="apple-mobile-web-app-title" content="HarCript v3.2" />
+  <title>HarCript v3.2 — MUAK ULTIMATE &amp; HarCheck PRO</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -119,7 +119,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 class="text-sm font-black tracking-tight text-white truncate leading-none">HarCript</h1>
-            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-hc-gold text-black leading-none">v3.1</span>
+            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-hc-gold text-black leading-none">v3.2</span>
           </div>
           <div class="flex items-center gap-1.5 text-[10px] mt-0.5">
             <span id="connDot" class="w-2 h-2 rounded-full bg-hc-green live-dot shrink-0"></span>
@@ -555,17 +555,17 @@
             <button type="button" onclick="testBinanceProxy()" id="btnTestProxy" class="text-[11px] font-bold text-hc-cyan hover:underline">🧪 Tes Proxy</button>
           </div>
           <p id="proxyStatusHint" class="text-[10px] text-slate-400">
-            Hanya gunakan API Key Binance dengan izin <b>Enable Reading</b> saja. Disarankan simpan key di <b>Cloudflare Secrets</b>.
+            Hanya gunakan API Key Binance dengan izin <b>Enable Reading</b> saja. Disarankan simpan key di <b>Environment Variables / Secrets</b> server proxy (Render / Koyeb / Fly.io).
           </p>
 
           <div>
             <label for="inputProxyUrl" class="text-xs font-extrabold text-white block mb-1">Binance Proxy URL</label>
-            <input id="inputProxyUrl" type="url" placeholder="https://binance-proxy.abdulharislubis98.workers.dev" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            <input id="inputProxyUrl" type="url" placeholder="https://harcript-binance-proxy.onrender.com" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
           </div>
 
           <div>
-            <label for="inputBinanceKey" class="text-xs font-extrabold text-white block mb-1">Binance Read-Only API Key (Opsional jika pakai Secrets)</label>
-            <input id="inputBinanceKey" type="text" placeholder="Kosongkan jika sudah di Cloudflare Secrets" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            <label for="inputBinanceKey" class="text-xs font-extrabold text-white block mb-1">Binance Read-Only API Key (Opsional jika pakai Env/Secrets)</label>
+            <input id="inputBinanceKey" type="text" placeholder="Kosongkan jika sudah di Env/Secrets proxy" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
           </div>
 
           <div>
@@ -573,12 +573,12 @@
               <label for="inputBinanceSecret" class="text-xs font-extrabold text-white">Binance Read-Only Secret (Opsional)</label>
               <button type="button" onclick="togglePasswordVisibility('inputBinanceSecret','btnToggleBnSec')" id="btnToggleBnSec" class="text-[11px] font-bold text-hc-cyan hover:underline">Tampilkan</button>
             </div>
-            <input id="inputBinanceSecret" type="password" placeholder="Kosongkan jika sudah di Cloudflare Secrets" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            <input id="inputBinanceSecret" type="password" placeholder="Kosongkan jika sudah di Env/Secrets proxy" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
           </div>
 
           <div>
             <label for="inputProxyPin" class="text-xs font-extrabold text-white block mb-1">Proxy PIN (Opsional)</label>
-            <input id="inputProxyPin" type="password" placeholder="Hanya jika PROXY_PIN diset di Cloudflare" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            <input id="inputProxyPin" type="password" placeholder="Hanya jika PROXY_PIN diset di server proxy" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
           </div>
         </div>
       </div>
@@ -591,8 +591,8 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script src="./js/quant.js?v=3.1"></script>
-  <script src="./js/chart.js?v=3.1"></script>
-  <script src="./js/app.js?v=3.1"></script>
+  <script src="./js/quant.js?v=3.2"></script>
+  <script src="./js/chart.js?v=3.2"></script>
+  <script src="./js/app.js?v=3.2"></script>
 </body>
 </html>
