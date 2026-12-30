@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harcript-v3.2-cache-v1';
+const CACHE_NAME = 'harcript-v3.2-icon-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',
