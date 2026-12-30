@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harcript-v3.2-safearea-v1';
+const CACHE_NAME = 'harcript-v3.2-vercel-default-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',

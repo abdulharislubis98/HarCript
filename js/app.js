@@ -125,7 +125,7 @@
   const savedActiveTf = safeGetStorage('harcrypt_active_tf', '15m');
   const initialActiveTf = SCALPER_TFS.includes(savedActiveTf) ? savedActiveTf : '15m';
 
-  const DEFAULT_PROXY_URL = 'https://binance-proxy.abdulharislubis98.workers.dev';
+  const DEFAULT_PROXY_URL = 'https://har-cript.vercel.app';
 
   let savedHcManual = [];
   try {
