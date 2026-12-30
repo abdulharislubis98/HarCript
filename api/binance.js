@@ -1,0 +1,337 @@
+'use strict';
+
+/**
+ * HarCript v3.2 — Read-Only Binance Futures Proxy (Vercel Serverless Function)
+ * Deploy on Vercel Hobby (100% free, NO credit card required).
+ * Region configured via vercel.json (default: "fra1" Frankfurt EU; switchable to "icn1" or "hnd1").
+ * Strictly allowlists public market data and READ-ONLY account endpoints.
+ * NEVER exposes trading, order placement, cancellation, or withdrawal endpoints.
+ *
+ * Recommended Environment Variables in Vercel Project Settings:
+ *   BINANCE_API_KEY     — Binance Read-Only API Key (only enable "Enable Reading")
+ *   BINANCE_API_SECRET  — Binance Read-Only API Secret
+ *   PROXY_PIN           — Optional PIN checked against X-Proxy-Pin header
+ */
+
+const crypto = require('crypto');
+
+const ALLOWED_ORIGINS = [
+  'https://abdulharislubis98.github.io',
+  'http://localhost:8765',
+  'http://127.0.0.1:8765',
+  'null'
+];
+
+const FUTURES_BASES = [
+  'https://fapi.binance.com',
+  'https://fapi1.binance.com'
+];
+
+const SPOT_VISION_BASE = 'https://data-api.binance.vision';
+
+function getRegion() {
+  return process.env.VERCEL_REGION ||
+    process.env.AWS_REGION ||
+    'fra1';
+}
+
+function buildCorsHeaders(req) {
+  const origin = req.headers.origin || '';
+  const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Proxy-Pin',
+    'Vary': 'Origin',
+    'Content-Type': 'application/json; charset=utf-8'
+  };
+}
+
+function sendJson(res, status, payload, corsHeaders) {
+  res.statusCode = status;
+  Object.entries(corsHeaders).forEach(([k, v]) => res.setHeader(k, v));
+  res.end(JSON.stringify(payload));
+}
+
+function signHmacSha256(message, secret) {
+  return crypto.createHmac('sha256', secret).update(message).digest('hex');
+}
+
+function timingSafeEqualStr(a, b) {
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function sanitizeSymbol(raw) {
+  const s = String(raw || 'BTCUSDT').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return s || 'BTCUSDT';
+}
+
+function sanitizeInterval(raw) {
+  const allowed = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'];
+  const v = String(raw || '15m');
+  return allowed.includes(v) ? v : '15m';
+}
+
+function sanitizeLimit(raw, fallback = 290) {
+  const n = parseInt(raw, 10);
+  if (!isFinite(n) || n < 1) return fallback;
+  return Math.min(1000, n);
+}
+
+async function fetchUpstreamJson(url, options = {}) {
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    const ct = res.headers.get('content-type') || '';
+    const text = await res.text();
+    if (!ct.toLowerCase().includes('application/json')) {
+      return { ok: false, status: res.status, nonJson: true, text: text.slice(0, 200) };
+    }
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      return { ok: false, status: res.status, nonJson: true, text: text.slice(0, 200) };
+    }
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return { ok: false, status: 502, error: err.message };
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function resolveCredentials(req) {
+  const envKey = String(process.env.BINANCE_API_KEY || '').trim();
+  const envSecret = String(process.env.BINANCE_API_SECRET || '').trim();
+  const envPin = String(process.env.PROXY_PIN || '').trim();
+
+  if (envKey && envSecret) {
+    if (envPin) {
+      const clientPin = String(req.headers['x-proxy-pin'] || '');
+      if (!timingSafeEqualStr(clientPin, envPin)) {
+        return { error: 'INVALID_PIN', status: 401 };
+      }
+    }
+    return { apiKey: envKey, apiSecret: envSecret, mode: 'server-secret' };
+  }
+
+  if (req.method === 'POST') {
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch (e) { return { error: 'INVALID_JSON_BODY', status: 400 }; }
+    }
+    const apiKey = String(body?.apiKey || '').trim();
+    const apiSecret = String(body?.apiSecret || '').trim();
+    if (!apiKey || !apiSecret) {
+      return { error: 'MISSING_API_CREDENTIALS', status: 400 };
+    }
+    return { apiKey, apiSecret, mode: 'post-body' };
+  }
+
+  return { error: 'MISSING_API_CREDENTIALS', status: 400 };
+}
+
+async function signedBinanceGet(path, apiKey, apiSecret) {
+  const queryString = `timestamp=${Date.now()}&recvWindow=10000`;
+  const signature = signHmacSha256(queryString, apiSecret);
+  const fullPath = `${path}?${queryString}&signature=${signature}`;
+  let lastResult = { ok: false, status: 502, data: { msg: 'Upstream unreachable' } };
+
+  for (const base of FUTURES_BASES) {
+    const out = await fetchUpstreamJson(`${base}${fullPath}`, {
+      headers: { 'X-MBX-APIKEY': apiKey }
+    });
+    if (!out.nonJson && out.data !== undefined) {
+      return out;
+    }
+    lastResult = {
+      ok: false,
+      status: out.status || 502,
+      data: { msg: out.nonJson ? 'Non-JSON response (possible geo-block)' : (out.error || 'Upstream error') }
+    };
+  }
+  return lastResult;
+}
+
+function matchTpSlForPosition(pos, openOrders) {
+  if (!Array.isArray(openOrders) || !openOrders.length) return { tp: null, sl: null };
+  const sym = String(pos.symbol || '').toUpperCase();
+  const posSide = String(pos.positionSide || 'BOTH').toUpperCase();
+  const expectedCloseSide = pos.dir === 'LONG' ? 'SELL' : 'BUY';
+
+  let tp = null;
+  let sl = null;
+  for (const o of openOrders) {
+    if (String(o.symbol || '').toUpperCase() !== sym) continue;
+    const oPosSide = String(o.positionSide || 'BOTH').toUpperCase();
+    if (posSide !== 'BOTH' && oPosSide !== 'BOTH' && oPosSide !== posSide) continue;
+    if (String(o.side || '').toUpperCase() !== expectedCloseSide) continue;
+
+    const type = String(o.type || '').toUpperCase();
+    const stopPrice = parseFloat(o.stopPrice || o.price || '0');
+    if (!isFinite(stopPrice) || stopPrice <= 0) continue;
+
+    if (type === 'TAKE_PROFIT_MARKET' || type === 'TAKE_PROFIT') {
+      if (tp === null) tp = stopPrice;
+    } else if (type === 'STOP_MARKET' || type === 'STOP') {
+      if (sl === null) sl = stopPrice;
+    }
+  }
+  return { tp, sl };
+}
+
+module.exports = async function handler(req, res) {
+  const corsHeaders = buildCorsHeaders(req);
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    Object.entries(corsHeaders).forEach(([k, v]) => res.setHeader(k, v));
+    res.end();
+    return;
+  }
+
+  const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const action = String(parsedUrl.searchParams.get('action') || 'health').toLowerCase();
+  const region = getRegion();
+
+  try {
+    if (action === 'health') {
+      return sendJson(res, 200, {
+        ok: true,
+        service: 'harcript-binance-proxy-vercel',
+        version: '3.2',
+        hasServerSecrets: Boolean(process.env.BINANCE_API_KEY && process.env.BINANCE_API_SECRET),
+        pinProtected: Boolean(process.env.PROXY_PIN),
+        region
+      }, corsHeaders);
+    }
+
+    if (['klines', 'ticker', 'price', 'premium', 'oi'].includes(action)) {
+      const symbol = sanitizeSymbol(parsedUrl.searchParams.get('symbol'));
+      const interval = sanitizeInterval(parsedUrl.searchParams.get('interval'));
+      const limit = sanitizeLimit(parsedUrl.searchParams.get('limit'), 290);
+      const endTimeRaw = parsedUrl.searchParams.get('endTime');
+      const endTimeParam = endTimeRaw && /^\d+$/.test(endTimeRaw) ? `&endTime=${endTimeRaw}` : '';
+
+      let path = '';
+      let visionPath = '';
+      if (action === 'klines') {
+        path = `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}${endTimeParam}`;
+        visionPath = `/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}${endTimeParam}`;
+      } else if (action === 'ticker') {
+        path = `/fapi/v1/ticker/24hr?symbol=${symbol}`;
+        visionPath = `/api/v3/ticker/24hr?symbol=${symbol}`;
+      } else if (action === 'price') {
+        path = `/fapi/v1/ticker/price?symbol=${symbol}`;
+        visionPath = `/api/v3/ticker/price?symbol=${symbol}`;
+      } else if (action === 'premium') {
+        path = `/fapi/v1/premiumIndex?symbol=${symbol}`;
+      } else if (action === 'oi') {
+        path = `/fapi/v1/openInterest?symbol=${symbol}`;
+      }
+
+      let lastStatus = 502;
+      for (const base of FUTURES_BASES) {
+        const out = await fetchUpstreamJson(`${base}${path}`);
+        if (out.ok) return sendJson(res, 200, out.data, corsHeaders);
+        lastStatus = out.status || 502;
+      }
+      if (visionPath) {
+        const out = await fetchUpstreamJson(`${SPOT_VISION_BASE}${visionPath}`);
+        if (out.ok) return sendJson(res, 200, out.data, corsHeaders);
+        lastStatus = out.status || lastStatus;
+      }
+      return sendJson(res, 502, { ok: false, error: 'GEO_OR_UPSTREAM_BLOCKED', status: lastStatus, region }, corsHeaders);
+    }
+
+    if (!['positions', 'orders', 'balance'].includes(action)) {
+      return sendJson(res, 400, { ok: false, error: 'ACTION_NOT_ALLOWED', action }, corsHeaders);
+    }
+
+    const cred = await resolveCredentials(req);
+    if (cred.error) {
+      return sendJson(res, cred.status, { ok: false, error: cred.error, region }, corsHeaders);
+    }
+
+    if (action === 'orders') {
+      const ordOut = await signedBinanceGet('/fapi/v1/openOrders', cred.apiKey, cred.apiSecret);
+      if (!ordOut.ok) {
+        return sendJson(res, ordOut.status >= 400 ? ordOut.status : 502, {
+          ok: false, error: ordOut.data?.msg || 'BINANCE_ERROR', binanceCode: ordOut.data?.code ?? null, region
+        }, corsHeaders);
+      }
+      return sendJson(res, 200, { ok: true, serverTime: Date.now(), orders: ordOut.data, region }, corsHeaders);
+    }
+
+    if (action === 'balance') {
+      const balOut = await signedBinanceGet('/fapi/v2/balance', cred.apiKey, cred.apiSecret);
+      if (!balOut.ok) {
+        return sendJson(res, balOut.status >= 400 ? balOut.status : 502, {
+          ok: false, error: balOut.data?.msg || 'BINANCE_ERROR', binanceCode: balOut.data?.code ?? null, region
+        }, corsHeaders);
+      }
+      return sendJson(res, 200, { ok: true, serverTime: Date.now(), balances: balOut.data, region }, corsHeaders);
+    }
+
+    // action === 'positions'
+    const [posOut, ordOut] = await Promise.all([
+      signedBinanceGet('/fapi/v2/positionRisk', cred.apiKey, cred.apiSecret),
+      signedBinanceGet('/fapi/v1/openOrders', cred.apiKey, cred.apiSecret)
+    ]);
+
+    if (!posOut.ok) {
+      return sendJson(res, posOut.status >= 400 ? posOut.status : 502, {
+        ok: false, error: posOut.data?.msg || 'BINANCE_ERROR', binanceCode: posOut.data?.code ?? null, region
+      }, corsHeaders);
+    }
+
+    const rawPositions = Array.isArray(posOut.data) ? posOut.data : [];
+    const openOrders = ordOut.ok && Array.isArray(ordOut.data) ? ordOut.data : [];
+
+    const positions = rawPositions
+      .filter(p => Math.abs(parseFloat(p.positionAmt || '0')) > 0)
+      .map(p => {
+        const amt = parseFloat(p.positionAmt || '0');
+        const positionSide = String(p.positionSide || 'BOTH').toUpperCase();
+        const dir = positionSide === 'LONG' ? 'LONG'
+          : positionSide === 'SHORT' ? 'SHORT'
+            : (amt >= 0 ? 'LONG' : 'SHORT');
+        const sym = String(p.symbol || '').toUpperCase();
+        const base = {
+          id: `bn_${sym}_${positionSide}_${dir}`,
+          symbol: sym,
+          dir,
+          positionSide,
+          entry: parseFloat(p.entryPrice || '0'),
+          markPrice: parseFloat(p.markPrice || '0'),
+          size: Math.abs(amt),
+          lev: parseFloat(p.leverage || '1') || 1,
+          pnlUsdt: parseFloat(p.unRealizedProfit || '0'),
+          liqPrice: parseFloat(p.liquidationPrice || '0') || null,
+          marginType: String(p.marginType || 'cross').toLowerCase(),
+          tp: null,
+          sl: null,
+          source: 'binance'
+        };
+        const matched = matchTpSlForPosition(base, openOrders);
+        base.tp = matched.tp;
+        base.sl = matched.sl;
+        return base;
+      });
+
+    return sendJson(res, 200, {
+      ok: true,
+      serverTime: Date.now(),
+      count: positions.length,
+      positions,
+      region
+    }, corsHeaders);
+  } catch (err) {
+    return sendJson(res, 500, { ok: false, error: err.message || 'INTERNAL_ERROR', region }, corsHeaders);
+  }
+};

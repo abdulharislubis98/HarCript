@@ -45,6 +45,7 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('koyeb.app') ||
     url.hostname.includes('fly.dev') ||
     url.hostname.includes('railway.app') ||
+    url.hostname.includes('vercel.app') ||
     url.hostname.includes('generativelanguage.googleapis.com')
   ) {
     event.respondWith(
