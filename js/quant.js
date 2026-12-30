@@ -993,6 +993,320 @@
     };
   }
 
+  // =========================================================================
+  // 9. HARCHECK FLOATING POSITION & HEDGE AUDIT ENGINE
+  // =========================================================================
+  function calcFloatingPositionMetrics(pos, liveMark) {
+    const p = pos || {};
+    const isLong = String(p.dir || 'LONG').toUpperCase() === 'LONG';
+    const entry = Number(p.entry) || 0;
+    const mark = Number(liveMark) > 0 ? Number(liveMark) : (Number(p.markPrice) > 0 ? Number(p.markPrice) : entry);
+    const sizeCoin = Math.max(0, Number(p.size) || 0);
+    const lev = Math.max(1, Number(p.lev) || 1);
+    const liqPrice = Number(p.liqPrice) > 0 ? Number(p.liqPrice) : null;
+    const tp = Number(p.tp) > 0 ? Number(p.tp) : null;
+    const sl = Number(p.sl) > 0 ? Number(p.sl) : null;
+
+    if (entry <= 0 || mark <= 0) {
+      return {
+        entry, mark, sizeCoin, lev, rawPct: 0, roiPct: 0,
+        pnlUsdt: null, isProfit: false,
+        distToLiqPct: null, distToTpPct: null, distToSlPct: null
+      };
+    }
+
+    const rawPct = isLong
+      ? ((mark - entry) / entry) * 100
+      : ((entry - mark) / entry) * 100;
+    const roiPct = rawPct * lev;
+
+    let pnlUsdt = null;
+    const syncedMark = Number(p.markPrice) || 0;
+    const markMatchesSynced = p.source === 'binance' && syncedMark > 0 && Math.abs(mark - syncedMark) / syncedMark < 0.0005;
+    if (markMatchesSynced && p.pnlUsdt !== null && p.pnlUsdt !== undefined && isFinite(Number(p.pnlUsdt))) {
+      pnlUsdt = Number(p.pnlUsdt);
+    } else if (sizeCoin > 0) {
+      pnlUsdt = sizeCoin * (isLong ? (mark - entry) : (entry - mark));
+    }
+
+    const isProfit = pnlUsdt !== null ? pnlUsdt >= 0 : rawPct >= 0;
+    const distToLiqPct = liqPrice ? (Math.abs(mark - liqPrice) / mark) * 100 : null;
+    const distToTpPct = tp ? (Math.abs(tp - mark) / mark) * 100 : null;
+    const distToSlPct = sl ? (Math.abs(mark - sl) / mark) * 100 : null;
+
+    return {
+      entry,
+      mark,
+      sizeCoin,
+      lev,
+      rawPct,
+      roiPct,
+      pnlUsdt,
+      isProfit,
+      distToLiqPct,
+      distToTpPct,
+      distToSlPct
+    };
+  }
+
+  function generateLocalPositionAudit(pos, metrics, options = {}) {
+    const p = pos || {};
+    const m = metrics || {};
+    const isLong = String(p.dir || 'LONG').toUpperCase() === 'LONG';
+    const dir = isLong ? 'LONG' : 'SHORT';
+    const switchSide = isLong ? 'SHORT' : 'LONG';
+    const hasOppositeHedge = Boolean(options.hasOppositeHedge);
+
+    const mark = Number(m.mark) || Number(p.markPrice) || Number(p.entry) || 100;
+    const flt = calcFloatingPositionMetrics(p, mark);
+
+    const fallbackTf = {
+      close: mark, ema7: mark, ema25: mark, ema99: mark,
+      emaTrend: 'MIXED', ema7SlopePct: 0, atrPct: 0.6,
+      macdHist: 0, macdSlope: 0, volRatio: 1,
+      obvTrend: 'ACCUM', rsi6: 50, rsi14: 50, rsi24: 50,
+      rsiDivergence: 'NONE', recentHigh24: mark * 1.015, recentLow24: mark * 0.985
+    };
+    const s5 = (m.tfStats && m.tfStats['5m']) || fallbackTf;
+    const s15 = (m.tfStats && m.tfStats['15m']) || s5;
+    const s30 = (m.tfStats && m.tfStats['30m']) || s15;
+    const s1h = (m.tfStats && m.tfStats['1h']) || s30;
+
+    // Score 4-TF trend direction
+    let bullScore = 0;
+    let bearScore = 0;
+    SCALPER_TFS.forEach(tf => {
+      const s = m.tfStats && m.tfStats[tf];
+      if (!s) return;
+      const w = tf === '1h' ? 3.0 : tf === '30m' ? 2.5 : tf === '15m' ? 1.8 : 1.2;
+      if (s.emaTrend === 'BULL_STACK') bullScore += w;
+      else if (s.emaTrend === 'BEAR_STACK') bearScore += w;
+      else if (s.close >= s.ema25) bullScore += w * 0.45;
+      else bearScore += w * 0.45;
+
+      if (s.ema7SlopePct > 0.06) bullScore += 0.6;
+      else if (s.ema7SlopePct < -0.06) bearScore += 0.6;
+      if (s.macdHist > 0) bullScore += 0.65;
+      else if (s.macdHist < 0) bearScore += 0.65;
+      if (s.obvTrend === 'ACCUM') bullScore += 0.8;
+      else bearScore += 0.8;
+      if (s.rsiDivergence === 'BULLISH_DIV') bullScore += 1.4;
+      else if (s.rsiDivergence === 'BEARISH_DIV') bearScore += 1.4;
+    });
+
+    const totalScore = Math.max(1, bullScore + bearScore);
+    const isMarketBull = bullScore >= bearScore;
+    const dominance = Math.abs(bullScore - bearScore) / totalScore;
+    const trendStatus = dominance < 0.14 ? 'SIDEWAYS' : (isMarketBull ? 'BULLISH' : 'BEARISH');
+    const aligned = isLong ? isMarketBull : !isMarketBull;
+    const isStrongFlip = !aligned && dominance >= 0.34;
+
+    const exhaustionAgainstPos = isLong
+      ? (s15.rsi6 >= 70 || s30.rsi14 >= 68 || s15.rsiDivergence === 'BEARISH_DIV' || s30.rsiDivergence === 'BEARISH_DIV' || s15.macdSlope < 0)
+      : (s15.rsi6 <= 30 || s30.rsi14 <= 32 || s15.rsiDivergence === 'BULLISH_DIV' || s30.rsiDivergence === 'BULLISH_DIV' || s15.macdSlope > 0);
+
+    const atrPct = Math.max(0.35, Math.min(2.8, (s15.atrPct || 0.5) * 0.65 + (s5.atrPct || 0.45) * 0.35));
+    const atrDist = mark * (atrPct / 100);
+
+    const lockSlPrice = isLong
+      ? Math.max(flt.entry * 1.001, mark - atrDist * 0.85)
+      : Math.min(flt.entry * 0.999, mark + atrDist * 0.85);
+    const trailingSlPrice = isLong
+      ? Math.min(mark - atrDist * 1.05, Math.max(s15.ema25, s15.recentLow24, flt.entry * 1.0005))
+      : Math.max(mark + atrDist * 1.05, Math.min(s15.ema25, s15.recentHigh24, flt.entry * 0.9995));
+    const defensiveSlPrice = isLong
+      ? Math.min(mark - atrDist * 1.1, s15.ema99, s15.recentLow24)
+      : Math.max(mark + atrDist * 1.1, s15.ema99, s15.recentHigh24);
+
+    const nearTpPrice = isLong
+      ? Math.max(mark + atrDist * 0.6, s15.recentHigh24)
+      : Math.min(mark - atrDist * 0.6, s15.recentLow24);
+    const stretchTpPrice = isLong
+      ? Math.max(s30.recentHigh24, s1h.recentHigh24, mark + atrDist * 1.8)
+      : Math.min(s30.recentLow24, s1h.recentLow24, mark - atrDist * 1.8);
+
+    const hedgeTriggerPrice = isLong
+      ? Math.min(mark * 0.997, s15.ema25)
+      : Math.max(mark * 1.003, s15.ema25);
+
+    const retestWaitLevel = isLong
+      ? Math.min(s15.recentLow24, s30.recentLow24, mark - atrDist * 0.9)
+      : Math.max(s15.recentHigh24, s30.recentHigh24, mark + atrDist * 0.9);
+
+    let verdict, verdictTone, healthScore, ringkasan, rekomendasiSl, rekomendasiTp, aksiKonkret, hedgeNote = '';
+
+    if (flt.isProfit) {
+      if (aligned && !exhaustionAgainstPos && trendStatus !== 'SIDEWAYS') {
+        verdict = 'HOLD / TRAILING PROFIT';
+        verdictTone = 'green';
+        healthScore = Math.round(Math.min(92, Math.max(72, 74 + dominance * 22)));
+        ringkasan = `Posisi ${dir} sedang PROFIT dan tren 4-TF (${trendStatus}) masih kuat mendukung. Jangan buru-buru tutup semua — biarkan profit berjalan dengan trailing SL di ${formatPrice(trailingSlPrice)}.`;
+        rekomendasiSl = `${formatPrice(trailingSlPrice)} (Trailing Profit Lock / di atas BEP ${formatPrice(flt.entry)})`;
+        rekomendasiTp = `${formatPrice(stretchTpPrice)} (area Swing / likuiditas 30M–1H)`;
+        aksiKonkret = [
+          `JANGAN close 100% sekarang — struktur tren ${trendStatus} masih utuh.`,
+          `Geser SL pengaman ke ${formatPrice(trailingSlPrice)} supaya profit tidak berubah jadi minus.`,
+          `Target lanjutan/TP penuh di ${formatPrice(stretchTpPrice)} (ambil parsial 30% dulu di ${formatPrice(nearTpPrice)} bila mulai ragu).`
+        ];
+        if (hasOppositeHedge) {
+          hedgeNote = `⚖️ Terdeteksi Hedge: Jangan tutup kaki ${dir} yang profit terlalu cepat selama tren ${trendStatus} masih kuat, agar kaki ${switchSide} tidak makin tertekan.`;
+        }
+      } else {
+        verdict = isLong ? 'KUNCI PROFIT / TURUNKAN TP' : 'KUNCI PROFIT / NAIKKAN TP';
+        verdictTone = 'gold';
+        healthScore = Math.round(Math.min(72, Math.max(52, 62 - dominance * 12)));
+        ringkasan = `Posisi ${dir} sudah PROFIT, tapi momentum 4-TF mulai melemah / rawan koreksi (${trendStatus}). Amankan sebagian profit dan ${isLong ? 'turunkan' : 'naikkan'} target TP agar profit tidak berbalik jadi minus.`;
+        rekomendasiSl = `${formatPrice(lockSlPrice)} (Kunci profit di atas/bawah BEP ${formatPrice(flt.entry)})`;
+        rekomendasiTp = `${formatPrice(nearTpPrice)} (${isLong ? 'turunkan' : 'naikkan'} TP mendekati harga Mark ${formatPrice(mark)})`;
+        aksiKonkret = [
+          `Ambil profit parsial 30%–50% sekarang di sekitar ${formatPrice(mark)}.`,
+          `Geser SL sisa posisi ke ${formatPrice(lockSlPrice)} untuk mengunci profit (anti balik minus).`,
+          `${isLong ? 'Turunkan' : 'Naikkan'} TP ke area ${formatPrice(nearTpPrice)} agar cepat terealisasi sebelum tren berbalik.`
+        ];
+        if (hasOppositeHedge) {
+          hedgeNote = `⚖️ Terdeteksi Hedge: Karena momentum mulai melemah, aman ambil 30%–50% profit ${dir} di ${formatPrice(mark)} untuk cicil kurangi beban kaki ${switchSide} — sisanya tetap jaga pakai SL ${formatPrice(lockSlPrice)}.`;
+        }
+      }
+    } else if (hasOppositeHedge) {
+      if (!aligned || isStrongFlip) {
+        verdict = 'TAHAN HEDGE / JANGAN BUKA TAMENG';
+        verdictTone = 'gold';
+        healthScore = Math.round(Math.max(32, Math.min(55, 48 - dominance * 18)));
+        ringkasan = `Posisi ${dir} sedang minus dan tren 4-TF masih melawan (${trendStatus}). Karena kamu punya posisi Hedge (${switchSide}), TAHAN dulu — jangan tutup kaki ${switchSide} sebelum muncul konfirmasi balik arah di ${formatPrice(retestWaitLevel)}.`;
+        rekomendasiSl = `Gunakan kaki Hedge ${switchSide} sebagai tameng (level pantau kritis ${formatPrice(defensiveSlPrice)})`;
+        rekomendasiTp = `${formatPrice(flt.entry)} (titik BEP rata-rata setelah recovery)`;
+        aksiKonkret = [
+          `JANGAN tambah ukuran ${dir} di tengah momentum ${trendStatus} yang masih kuat.`,
+          `Biarkan kaki Hedge ${switchSide} tetap terbuka sampai harga menguji ${formatPrice(retestWaitLevel)}.`,
+          `Baru cicil tutup sebagian ${switchSide} saat RSI 15M/30M menunjukkan pelemahan atau divergensi di dekat ${formatPrice(retestWaitLevel)}.`
+        ];
+        hedgeNote = `⚖️ Strategi Hedge aktif (${p.symbol} LONG + SHORT): Prioritas utama adalah menjaga jarak likuidasi tetap aman dan tidak membuka tameng terlalu cepat.`;
+      } else {
+        verdict = 'SIAP CICIL RECOVERY';
+        verdictTone = 'green';
+        healthScore = 64;
+        ringkasan = `Tren 4-TF mulai berpihak kembali ke posisi ${dir} (${trendStatus}). Kamu bisa mulai menyiapkan skenario recovery bertahap saat harga bertahan di ${formatPrice(mark)}.`;
+        rekomendasiSl = `${formatPrice(defensiveSlPrice)} (invalidasi pemulihan tren)`;
+        rekomendasiTp = `${formatPrice(flt.entry)} (target BEP) / ${formatPrice(nearTpPrice)}`;
+        aksiKonkret = [
+          `Pantau penutupan candle 15M di ${isLong ? 'atas' : 'bawah'} ${formatPrice(s15.ema25)} sebagai konfirmasi lanjut.`,
+          `Ambil profit bertahap kaki ${switchSide} (30%–50%) hanya jika tren ${trendStatus} bertahan.`,
+          `Pasang batas pengaman ketat di ${formatPrice(defensiveSlPrice)} bila pemulihan gagal.`
+        ];
+        hedgeNote = `⚖️ Recovery Hedge: Tutup bertahap kaki yang sudah profit, hindari menutup 100% sekaligus tanpa SL pengaman.`;
+      }
+    } else if (aligned) {
+      verdict = 'HOLD & PANTAU PEMULIHAN';
+      verdictTone = 'green';
+      healthScore = Math.round(Math.min(74, Math.max(55, 58 + dominance * 18)));
+      ringkasan = `Posisi ${dir} masih floating minus, tetapi struktur 4-TF (${trendStatus}) masih sejalan untuk pemulihan menuju entry ${formatPrice(flt.entry)}.`;
+      rekomendasiSl = `${formatPrice(defensiveSlPrice)} (di luar EMA99 / Swing 15M)`;
+      rekomendasiTp = `${formatPrice(flt.entry)} (BEP) / ${formatPrice(nearTpPrice)}`;
+      aksiKonkret = [
+        `Pertahankan posisi ${dir} dengan SL pengaman di ${formatPrice(defensiveSlPrice)}.`,
+        `Target pemulihan awal di BEP ${formatPrice(flt.entry)} (kurangi porsi bila tertolak).`,
+        `Jika candle 15M close menembus ${formatPrice(defensiveSlPrice)}, segera batasi risiko atau siapkan Hedge ${switchSide}.`
+      ];
+    } else if (isStrongFlip) {
+      verdict = `CUT LOSS / HEDGE ${switchSide} SEKARANG`;
+      verdictTone = 'red';
+      healthScore = Math.round(Math.max(18, Math.min(36, 36 - dominance * 20)));
+      ringkasan = `PERINGATAN: Tren 4-TF berbalik kuat menjadi ${trendStatus} melawan posisi ${dir} kamu (Mark ${formatPrice(mark)}). Tanpa SL ketat atau Hedge, floating minus berisiko makin dalam.`;
+      rekomendasiSl = `${formatPrice(defensiveSlPrice)} (batas darurat anti-liq)`;
+      rekomendasiTp = `${formatPrice(flt.entry)} (tunda sampai tren berbalik)`;
+      aksiKonkret = [
+        `Pasang SL darurat di ${formatPrice(defensiveSlPrice)} agar risiko terkunci.`,
+        `Tren 4-TF terkonfirmasi berbalik menjadi ${switchSide} (Mark ${formatPrice(mark)}).`,
+        `Pertimbangkan cut sebagian atau buka Hedge ${switchSide} di dekat ${formatPrice(mark)} agar minus ${dir} tidak makin melebar.`
+      ];
+    } else {
+      verdict = `GESER SL KETAT / SIAP HEDGE`;
+      verdictTone = 'gold';
+      healthScore = 44;
+      ringkasan = `Tren 4-TF melemah melawan posisi ${dir} (${trendStatus}), namun belum flip ekstrem. Amankan risiko di ${formatPrice(defensiveSlPrice)} dan siapkan order jaga-jaga.`;
+      rekomendasiSl = `${formatPrice(defensiveSlPrice)} (batas invalidasi 15M)`;
+      rekomendasiTp = `${formatPrice(flt.entry)} (BEP terdekat)`;
+      aksiKonkret = [
+        `Pasang SL ketat di ${formatPrice(defensiveSlPrice)}.`,
+        `Jika candle 15M close menembus ${formatPrice(defensiveSlPrice)}, segera tutup sebagian atau Hedge ${switchSide}.`,
+        `Order jaga-jaga ${switchSide} dapat disiapkan di sekitar ${formatPrice(hedgeTriggerPrice)}.`
+      ];
+    }
+
+    const liqWarn = flt.distToLiqPct !== null && flt.distToLiqPct < 6
+      ? `PERINGATAN LIKUIDASI: Jarak Mark ke Liq hanya ${flt.distToLiqPct.toFixed(2)}% ($${formatPrice(p.liqPrice)})!`
+      : 'Disiplin manajemen risiko: gunakan ukuran posisi yang aman terhadap jarak likuidasi.';
+
+    return {
+      symbol: String(p.symbol || m.sym || '').toUpperCase(),
+      dir,
+      entry: flt.entry,
+      size: flt.sizeCoin,
+      lev: flt.lev,
+      markPrice: mark,
+      flt,
+      verdict,
+      verdictTone,
+      healthScore,
+      trendStatus,
+      ringkasan,
+      analisa4Tf: [
+        `TF 5M & 15M: Mark ${formatPrice(mark)} vs EMA25(15M) ${formatPrice(s15.ema25)} & EMA99(15M) ${formatPrice(s15.ema99)}. RSI(6/14) 15M: ${Number(s15.rsi6).toFixed(1)}/${Number(s15.rsi14).toFixed(1)} (${s15.rsiDivergence}).`,
+        `TF 30M & 1H: 30M ${s30.emaTrend}, 1H ${s1h.emaTrend} (EMA99 1H: ${formatPrice(s1h.ema99)}). RSI(14) 1H: ${Number(s1h.rsi14).toFixed(1)}.`,
+        `Momentum & Flow: Vol 15M ${Number(s15.volRatio).toFixed(2)}xMA5, OBV ${s15.obvTrend}, ATR efektif ~${atrPct.toFixed(2)}%.`
+      ],
+      rekomendasiSl,
+      rekomendasiTp,
+      aksiKonkret,
+      peringatan: liqWarn,
+      hedgeNote,
+      source: 'local'
+    };
+  }
+
+  function validatePositionAudit(aiRaw, fallbackLocal) {
+    const raw = aiRaw && typeof aiRaw === 'object' ? aiRaw : {};
+    const base = fallbackLocal;
+
+    const pickStr = (v, fb) => {
+      const s = typeof v === 'string' ? v.trim() : '';
+      return s.length > 0 ? s : fb;
+    };
+    const pickArr = (v, fb) => {
+      if (Array.isArray(v)) {
+        const cleaned = v.map(x => String(x || '').trim()).filter(Boolean);
+        if (cleaned.length > 0) return cleaned;
+      }
+      return fb;
+    };
+
+    const rawScore = Number(raw.healthScore);
+    const healthScore = isFinite(rawScore)
+      ? Math.round(Math.max(10, Math.min(95, rawScore)))
+      : base.healthScore;
+
+    const trendRaw = String(raw.trendStatus || base.trendStatus || 'SIDEWAYS').toUpperCase();
+    const trendStatus = trendRaw.includes('BULL') ? 'BULLISH' : trendRaw.includes('BEAR') ? 'BEARISH' : 'SIDEWAYS';
+
+    const verdictTone = healthScore >= 68 ? 'green' : healthScore >= 45 ? 'gold' : 'red';
+
+    return {
+      ...base,
+      verdict: pickStr(raw.verdict, base.verdict),
+      verdictTone,
+      healthScore,
+      trendStatus,
+      ringkasan: pickStr(raw.ringkasan, base.ringkasan),
+      analisa4Tf: pickArr(raw.analisa4Tf, base.analisa4Tf),
+      rekomendasiSl: pickStr(raw.rekomendasiSl, base.rekomendasiSl),
+      rekomendasiTp: pickStr(raw.rekomendasiTp, base.rekomendasiTp),
+      aksiKonkret: pickArr(raw.aksiKonkret, base.aksiKonkret),
+      peringatan: pickStr(raw.peringatan, base.peringatan),
+      hedgeNote: pickStr(raw.hedgeNote, base.hedgeNote),
+      source: 'ai'
+    };
+  }
+
   return {
     SCALPER_TFS,
     VISIBLE_CANDLES,
@@ -1019,6 +1333,9 @@
     buildRiskRewardStrings,
     generateFullLocalMastercall,
     validateAndSanitizeMastercall,
-    calcPositionSizing
+    calcPositionSizing,
+    calcFloatingPositionMetrics,
+    generateLocalPositionAudit,
+    validatePositionAudit
   };
 });

@@ -1,13 +1,13 @@
-const CACHE_NAME = 'harcript-v3.0-cache-v1';
+const CACHE_NAME = 'harcript-v3.1-cache-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/quant.js?v=3.0',
-  './js/chart.js?v=3.0',
-  './js/app.js?v=3.0'
+  './js/quant.js?v=3.1',
+  './js/chart.js?v=3.1',
+  './js/app.js?v=3.1'
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,10 +36,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never cache live market API or Gemini API calls
+  // Never cache live market API, Binance proxy worker, or Gemini API calls
   if (
     url.hostname.includes('binance.com') ||
     url.hostname.includes('binance.vision') ||
+    url.hostname.includes('workers.dev') ||
     url.hostname.includes('generativelanguage.googleapis.com')
   ) {
     event.respondWith(

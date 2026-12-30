@@ -1,7 +1,7 @@
 {
-  "name": "HarCript v3.0 — MUAK ULTIMATE PRO",
-  "short_name": "HarCript v3.0",
-  "description": "Crypto futures scalper 172c 4-TF (5m, 15m, 30m, 1h), instant ATR-calibrated MASTER CALL MUAK ULTIMATE, interactive chart overlay, position calculator, signal history, and 100-session Naik / Turun audit PWA.",
+  "name": "HarCript v3.1 — MUAK ULTIMATE & HarCheck PRO",
+  "short_name": "HarCript v3.1",
+  "description": "Crypto futures scalper 172c 4-TF, instant ATR-calibrated MASTER CALL MUAK ULTIMATE, Naik/Turun 100-session audit, HarCheck floating position & hedge checker with Binance Read-Only auto-sync, and signal history PWA.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0B0E11" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="HarCript v3.0" />
-  <title>HarCript v3.0 — MUAK ULTIMATE PRO</title>
+  <meta name="apple-mobile-web-app-title" content="HarCript v3.1" />
+  <title>HarCript v3.1 — MUAK ULTIMATE &amp; HarCheck PRO</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -119,7 +119,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 class="text-sm font-black tracking-tight text-white truncate leading-none">HarCript</h1>
-            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-hc-gold text-black leading-none">v3.0</span>
+            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-hc-gold text-black leading-none">v3.1</span>
           </div>
           <div class="flex items-center gap-1.5 text-[10px] mt-0.5">
             <span id="connDot" class="w-2 h-2 rounded-full bg-hc-green live-dot shrink-0"></span>
@@ -149,8 +149,8 @@
 
   <!-- Sub-Header Strip: Pairs, Ticker, Futures Meta & Desktop Mode Tabs -->
   <div class="max-w-7xl mx-auto px-3 sm:px-5 pt-2.5 space-y-2">
-    <!-- Coin Selector Strip + Inline Add Coin -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+    <!-- Coin Selector Strip + Inline Add Coin (hidden on HarCheck / History) -->
+    <div id="topPairTickerWrap" class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
       <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5">
         <div id="pairPills" class="flex items-center gap-2 shrink-0"></div>
 
@@ -210,16 +210,20 @@
       <button type="button" onclick="quickAddPair('LINKUSDT')" class="px-2 py-0.5 rounded bg-hc-card hover:bg-hc-elevated border border-hc-border text-[11px] font-num font-bold text-slate-200">+ LINK</button>
     </div>
 
-    <!-- Desktop Primary Mode Tabs (hidden on mobile — mobile uses fixed bottom nav) -->
-    <div class="hidden md:grid grid-cols-3 gap-2 pt-1">
+    <!-- Desktop Primary Mode Tabs (4 Pure Tabs) -->
+    <div class="hidden md:grid grid-cols-4 gap-2 pt-1">
       <button id="tabBtnFutures" type="button" onclick="switchMode('futures')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 bg-hc-gold text-black shadow-md shadow-hc-gold/25">
-        <span>📈</span><span>Futures (MUAK ULTIMATE)</span>
+        <span>📈</span><span>Futures</span>
       </button>
       <button id="tabBtnNaikTurun" type="button" onclick="switchMode('naikturun')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
-        <span>🎯</span><span>Naik / Turun (100 Sesi)</span>
+        <span>🎯</span><span>Naik Turun</span>
+      </button>
+      <button id="tabBtnHarCheck" type="button" onclick="switchMode('harcheck')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
+        <span>🛡️</span><span>HarCheck</span>
+        <span id="hcBadgeDesktop" class="hidden px-1.5 py-0.5 rounded-full bg-hc-cyan text-black text-[10px] font-black leading-none">0</span>
       </button>
       <button id="tabBtnHistory" type="button" onclick="switchMode('history')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
-        <span>🗂️</span><span>Riwayat Sinyal</span>
+        <span>🗂️</span><span>Riwayat</span>
         <span id="historyBadgeDesktop" class="hidden px-1.5 py-0.5 rounded-full bg-hc-cyan text-black text-[10px] font-black leading-none">0</span>
       </button>
     </div>
@@ -275,7 +279,7 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- MODE 2: NAIK / TURUN (STRICTLY 3 PAIRS • 100-SESSION AUDIT • WIB)     -->
+    <!-- MODE 2: NAIK TURUN (STRICTLY 3 PAIRS • 100-SESSION AUDIT • WIB)       -->
     <!-- ===================================================================== -->
     <section id="viewNaikTurun" class="hidden space-y-4">
       <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 space-y-3.5 shadow-md">
@@ -336,7 +340,134 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- MODE 3: RIWAYAT SINYAL & AUTO-AUDIT WINRATE                           -->
+    <!-- MODE 3: HARCHECK (FLOATING POSITION & HEDGE CHECKER + BINANCE SYNC)   -->
+    <!-- ===================================================================== -->
+    <section id="viewHarCheck" class="hidden space-y-3.5">
+      <!-- Top Action Bar -->
+      <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 space-y-3 shadow-md">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+              <span>🛡️ HarCheck — Audit Posisi &amp; Hedge</span>
+            </h2>
+            <p class="text-[11px] text-slate-300 mt-0.5">
+              Cek semua posisi floating (profit maupun minus / hedge) berbasis 4-TF 172 candle. Sinkronisasi Binance bersifat <b class="text-hc-cyan">Read-Only</b>.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+            <button id="btnSyncBinance" type="button" onclick="syncBinancePositions()" class="px-3.5 py-2.5 rounded-xl bg-hc-elevated hover:bg-hc-border border border-hc-cyan/60 text-hc-cyan font-black text-xs transition active:scale-95 flex items-center justify-center gap-1.5">
+              <span>🔄</span><span>Sync Binance</span>
+            </button>
+            <button id="btnGaskanCekSemua" type="button" onclick="runHarCheckAll()" class="px-4 py-2.5 rounded-xl bg-hc-cyan hover:brightness-110 text-black font-black text-xs shadow-lg shadow-hc-cyan/25 transition active:scale-95 flex items-center justify-center gap-1.5">
+              <span>⚡</span><span>GASKAN CEK SEMUA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Portfolio Live Summary Strip -->
+        <div id="hcSummaryStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="bg-hc-bg border border-hc-border rounded-xl p-2.5">
+            <span class="text-[10px] text-hc-sub block">Total Posisi</span>
+            <b id="hcSumTotal" class="font-num text-base font-black text-white">0</b>
+          </div>
+          <div class="bg-hc-bg border border-hc-border rounded-xl p-2.5">
+            <span class="text-[10px] text-hc-sub block">Floating Profit</span>
+            <b id="hcSumProfit" class="font-num text-base font-black text-hc-green">0</b>
+          </div>
+          <div class="bg-hc-bg border border-hc-border rounded-xl p-2.5">
+            <span class="text-[10px] text-hc-sub block">Floating Minus</span>
+            <b id="hcSumLoss" class="font-num text-base font-black text-hc-red">0</b>
+          </div>
+          <div class="bg-hc-bg border border-hc-border rounded-xl p-2.5">
+            <span class="text-[10px] text-hc-sub block">Total Est. PnL</span>
+            <b id="hcSumPnl" class="font-num text-base font-black text-slate-200">$0.00</b>
+          </div>
+        </div>
+      </div>
+
+      <!-- HarCheck Audit Result Panel -->
+      <div id="hcAuditCard" class="hidden bg-hc-card border-2 border-hc-cyan/70 rounded-2xl p-3.5 sm:p-5 shadow-2xl space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-hc-border">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded bg-hc-cyan text-black text-[10px] sm:text-[11px] font-black tracking-wide">HARCHECK AUDIT</span>
+            <span id="hcModelBadge" class="text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-elevated px-2 py-0.5 rounded border border-hc-border">Local Quant 4-TF</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="copyHarCheckReport()" class="text-[11px] font-bold text-hc-cyan hover:text-white px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border">📋 Copy</button>
+            <button type="button" onclick="closeHarCheckAudit()" class="text-[11px] font-bold text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border">Tutup</button>
+          </div>
+        </div>
+        <div id="hcAuditBody" class="space-y-3"></div>
+      </div>
+
+      <!-- Active / Saved Positions List -->
+      <div id="hcPositionsList" class="space-y-2.5"></div>
+
+      <!-- Collapsible Add Manual Position Panel -->
+      <details id="hcManualDetails" class="bg-hc-card border border-hc-border rounded-xl overflow-hidden shadow-md">
+        <summary class="px-4 py-3 cursor-pointer flex items-center justify-between text-xs font-black text-hc-cyan bg-hc-elevated/40 hover:bg-hc-elevated transition select-none">
+          <span>+ Tambah Posisi Manual (Cadangan / Simulasi Hedge)</span>
+          <span class="text-slate-400 text-[10px]">▼</span>
+        </summary>
+        <div class="p-3.5 sm:p-4 space-y-3 border-t border-hc-border">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label for="hcPair" class="text-[10px] font-bold text-hc-sub block mb-1">Pair</label>
+              <input id="hcPair" type="text" value="ETHUSDT" placeholder="ETHUSDT" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num uppercase text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-hc-sub block mb-1">Arah</span>
+              <div class="grid grid-cols-2 gap-1 bg-hc-bg p-0.5 rounded-lg border border-hc-border">
+                <button id="hcDirLong" type="button" onclick="setHcDir('LONG')" class="py-1.5 rounded text-xs font-black bg-hc-green text-black transition">LONG</button>
+                <button id="hcDirShort" type="button" onclick="setHcDir('SHORT')" class="py-1.5 rounded text-xs font-bold text-slate-300 hover:text-white transition">SHORT</button>
+              </div>
+            </div>
+            <div>
+              <label for="hcEntry" class="text-[10px] font-bold text-hc-sub block mb-1">Harga Entry</label>
+              <input id="hcEntry" type="number" step="any" placeholder="contoh: 2450" oninput="updateHcDraftPreview()" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+            <div>
+              <label for="hcSize" class="text-[10px] font-bold text-hc-sub block mb-1">Size (Koin)</label>
+              <input id="hcSize" type="number" step="any" placeholder="contoh: 0.5" oninput="updateHcDraftPreview()" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label for="hcLev" class="text-[10px] font-bold text-hc-sub block mb-1">Leverage (x)</label>
+              <input id="hcLev" type="number" step="1" min="1" max="125" placeholder="10" oninput="updateHcDraftPreview()" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+            <div>
+              <label for="hcTp" class="text-[10px] font-bold text-hc-sub block mb-1">TP (Opsional)</label>
+              <input id="hcTp" type="number" step="any" placeholder="target TP" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+            <div>
+              <label for="hcSl" class="text-[10px] font-bold text-hc-sub block mb-1">SL (Opsional)</label>
+              <input id="hcSl" type="number" step="any" placeholder="batas SL" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+            </div>
+          </div>
+
+          <div>
+            <label for="hcNote" class="text-[10px] font-bold text-hc-sub block mb-1">Catatan (Opsional)</label>
+            <input id="hcNote" type="text" placeholder="mis: posisi hedge recovery / nyangkut dari atas" class="w-full px-2.5 py-2 rounded-lg bg-hc-bg border border-hc-border text-xs text-white focus:outline-none focus:border-hc-cyan" />
+          </div>
+
+          <div id="hcDraftPreview" class="text-[11px] font-num text-slate-300 bg-hc-bg border border-hc-border rounded-lg px-3 py-2 hidden"></div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="saveHcManualPosition()" class="py-2.5 px-3 rounded-xl bg-hc-elevated hover:bg-hc-border border border-hc-border text-xs font-black text-white transition active:scale-95">
+              💾 Simpan ke Daftar
+            </button>
+            <button type="button" onclick="checkHcManualDraft()" class="py-2.5 px-3 rounded-xl bg-hc-cyan hover:brightness-110 text-black text-xs font-black transition active:scale-95">
+              🔍 Cek Posisi Ini
+            </button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODE 4: RIWAYAT SINYAL & AUTO-AUDIT WINRATE                           -->
     <!-- ===================================================================== -->
     <section id="viewHistory" class="hidden space-y-4">
       <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 shadow-md">
@@ -347,20 +478,21 @@
     </section>
   </main>
 
-  <!-- Fixed Mobile Bottom Navigation Bar -->
+  <!-- Fixed Mobile Bottom Navigation Bar (4 Pure Tabs) -->
   <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-hc-bg/95 backdrop-blur-md border-t border-hc-border safe-pb px-2 pt-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.45)]">
     <div class="grid grid-cols-4 items-center gap-1 max-w-md mx-auto">
       <button id="mnav_futures" type="button" onclick="switchMode('futures')" class="flex flex-col items-center justify-center gap-0.5 text-hc-gold font-black text-[10px] py-1">
         <span class="text-base leading-none">📈</span>
         <span>Futures</span>
       </button>
-      <button type="button" onclick="runGaskanAnalysis()" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl bg-hc-gold text-black font-black text-[10px] shadow-md shadow-hc-gold/30 active:scale-95 transition">
-        <span class="text-sm leading-none">⚡</span>
-        <span>GASKAN</span>
-      </button>
       <button id="mnav_naikturun" type="button" onclick="switchMode('naikturun')" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
         <span class="text-base leading-none">🎯</span>
-        <span>100 Sesi</span>
+        <span>Naik Turun</span>
+      </button>
+      <button id="mnav_harcheck" type="button" onclick="switchMode('harcheck')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
+        <span class="text-base leading-none">🛡️</span>
+        <span>HarCheck</span>
+        <span id="hcBadgeMobile" class="hidden absolute top-0.5 right-3 px-1 rounded-full bg-hc-cyan text-black text-[9px] font-black leading-tight">0</span>
       </button>
       <button id="mnav_history" type="button" onclick="switchMode('history')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
         <span class="text-base leading-none">🗂️</span>
@@ -370,13 +502,13 @@
     </div>
   </nav>
 
-  <!-- MODAL: PENGATURAN API -->
-  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-hc-card border border-hc-border rounded-2xl w-full max-w-md p-4 sm:p-5 space-y-4 shadow-2xl">
+  <!-- MODAL: PENGATURAN API (GEMINI + BINANCE READ-ONLY SYNC) -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-hc-card border border-hc-border rounded-2xl w-full max-w-md p-4 sm:p-5 space-y-4 shadow-2xl my-auto">
       <div class="flex items-center justify-between border-b border-hc-border pb-3">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-hc-gold"></span>
-          <h3 class="text-sm sm:text-base font-black text-white">Pengaturan API Gemini</h3>
+          <h3 class="text-sm sm:text-base font-black text-white">Pengaturan API</h3>
         </div>
         <button type="button" onclick="closeSettingsModal()" class="p-1.5 rounded-lg bg-hc-elevated text-slate-300 hover:text-white">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -385,32 +517,69 @@
         </button>
       </div>
 
-      <div class="space-y-3.5">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label for="inputApiKey" class="text-xs font-extrabold text-white">Gemini API Key</label>
-            <button type="button" onclick="toggleApiKeyVisibility()" id="btnToggleKeyVis" class="text-[11px] font-bold text-hc-gold hover:underline">Tampilkan</button>
+      <div class="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+        <!-- Gemini AI Section -->
+        <div class="space-y-3">
+          <div class="text-[11px] font-black uppercase tracking-wider text-hc-gold">Gemini AI (Futures &amp; HarCheck)</div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="inputApiKey" class="text-xs font-extrabold text-white">Gemini API Key</label>
+              <button type="button" onclick="togglePasswordVisibility('inputApiKey','btnToggleKeyVis')" id="btnToggleKeyVis" class="text-[11px] font-bold text-hc-gold hover:underline">Tampilkan</button>
+            </div>
+            <input id="inputApiKey" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-gold" />
           </div>
-          <input id="inputApiKey" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2.5 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-gold" />
-          <p class="text-[11px] text-slate-400 mt-1">Disimpan lokal di browser. Saat klik GASKAN, hasil kuantitatif muncul instan lalu disempurnakan Gemini AI (jika diisi).</p>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="selectGeminiModel" class="text-xs font-extrabold text-white">Model Gemini AI</label>
+              <button type="button" onclick="fetchAndPopulateGeminiModels(false)" id="btnFetchModels" class="text-[11px] font-bold text-hc-cyan hover:underline flex items-center gap-1">
+                <span>🔄</span><span>Muat Model Aktif</span>
+              </button>
+            </div>
+            <select id="selectGeminiModel" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-bold text-white focus:outline-none focus:border-hc-gold">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Default Cepat)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Hemat Kuota)</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview (Generasi Terbaru)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (Analisa Mendalam)</option>
+            </select>
+            <p id="modelStatusHint" class="text-[10px] text-slate-400 mt-1">
+              Timeout 25 detik + validasi otomatis &amp; hasil instan 2-tahap.
+            </p>
+          </div>
         </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label for="selectGeminiModel" class="text-xs font-extrabold text-white">Model Gemini AI</label>
-            <button type="button" onclick="fetchAndPopulateGeminiModels(false)" id="btnFetchModels" class="text-[11px] font-bold text-hc-cyan hover:underline flex items-center gap-1">
-              <span>🔄</span><span>Muat Model Aktif</span>
-            </button>
+        <!-- Binance Read-Only Proxy Section -->
+        <div class="space-y-3 pt-3 border-t border-hc-border">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black uppercase tracking-wider text-hc-cyan">Binance Read-Only Sync (HarCheck)</span>
+            <button type="button" onclick="testBinanceProxy()" id="btnTestProxy" class="text-[11px] font-bold text-hc-cyan hover:underline">🧪 Tes Proxy</button>
           </div>
-          <select id="selectGeminiModel" class="w-full px-3 py-2.5 rounded-xl bg-hc-bg border border-hc-border text-xs font-bold text-white focus:outline-none focus:border-hc-gold">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Default Cepat)</option>
-            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Hemat Kuota)</option>
-            <option value="gemini-3-flash-preview">gemini-3-flash-preview (Generasi Terbaru)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Analisa Mendalam)</option>
-          </select>
-          <p id="modelStatusHint" class="text-[11px] text-slate-400 mt-1">
-            Timeout 25 detik + fallback otomatis &amp; validasi matematika level Entry/SL/TP.
+          <p id="proxyStatusHint" class="text-[10px] text-slate-400">
+            Hanya gunakan API Key Binance dengan izin <b>Enable Reading</b> saja. Disarankan simpan key di <b>Cloudflare Secrets</b>.
           </p>
+
+          <div>
+            <label for="inputProxyUrl" class="text-xs font-extrabold text-white block mb-1">Binance Proxy URL</label>
+            <input id="inputProxyUrl" type="url" placeholder="https://binance-proxy.abdulharislubis98.workers.dev" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+          </div>
+
+          <div>
+            <label for="inputBinanceKey" class="text-xs font-extrabold text-white block mb-1">Binance Read-Only API Key (Opsional jika pakai Secrets)</label>
+            <input id="inputBinanceKey" type="text" placeholder="Kosongkan jika sudah di Cloudflare Secrets" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="inputBinanceSecret" class="text-xs font-extrabold text-white">Binance Read-Only Secret (Opsional)</label>
+              <button type="button" onclick="togglePasswordVisibility('inputBinanceSecret','btnToggleBnSec')" id="btnToggleBnSec" class="text-[11px] font-bold text-hc-cyan hover:underline">Tampilkan</button>
+            </div>
+            <input id="inputBinanceSecret" type="password" placeholder="Kosongkan jika sudah di Cloudflare Secrets" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+          </div>
+
+          <div>
+            <label for="inputProxyPin" class="text-xs font-extrabold text-white block mb-1">Proxy PIN (Opsional)</label>
+            <input id="inputProxyPin" type="password" placeholder="Hanya jika PROXY_PIN diset di Cloudflare" class="w-full px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs font-num text-white focus:outline-none focus:border-hc-cyan" />
+          </div>
         </div>
       </div>
 
@@ -422,8 +591,8 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script src="./js/quant.js?v=3.0"></script>
-  <script src="./js/chart.js?v=3.0"></script>
-  <script src="./js/app.js?v=3.0"></script>
+  <script src="./js/quant.js?v=3.1"></script>
+  <script src="./js/chart.js?v=3.1"></script>
+  <script src="./js/app.js?v=3.1"></script>
 </body>
 </html>

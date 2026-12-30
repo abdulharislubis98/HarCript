@@ -125,6 +125,20 @@
   const savedActiveTf = safeGetStorage('harcrypt_active_tf', '15m');
   const initialActiveTf = SCALPER_TFS.includes(savedActiveTf) ? savedActiveTf : '15m';
 
+  const DEFAULT_PROXY_URL = 'https://binance-proxy.abdulharislubis98.workers.dev';
+
+  let savedHcManual = [];
+  try {
+    const p = JSON.parse(safeGetStorage('harcrypt_hc_manual_positions', '[]'));
+    if (Array.isArray(p)) savedHcManual = p;
+  } catch (e) {}
+
+  let savedHcSynced = [];
+  try {
+    const p = JSON.parse(safeGetStorage('harcrypt_hc_synced_positions', '[]'));
+    if (Array.isArray(p)) savedHcSynced = p;
+  } catch (e) {}
+
   const state = {
     mode: 'futures',
     futuresSymbol: validInitialFuturesSym,
@@ -137,10 +151,20 @@
     showSignalOverlay: safeGetStorage('harcrypt_show_overlay', '1') !== '0',
     apiKey: safeGetStorage('harcrypt_gemini_key', safeGetStorage('hc_gemini_key', '')),
     geminiModel: normalizeGeminiModel(safeGetStorage('harcrypt_gemini_model', 'gemini-2.5-flash')),
+    proxyUrl: safeGetStorage('harcrypt_proxy_url', DEFAULT_PROXY_URL).replace(/\/+$/, ''),
+    binanceKey: safeGetStorage('harcrypt_binance_key', ''),
+    binanceSecret: safeGetStorage('harcrypt_binance_secret', ''),
+    proxyPin: safeGetStorage('harcrypt_proxy_pin', ''),
+    hcManualPositions: savedHcManual,
+    hcSyncedPositions: savedHcSynced,
+    hcDraftDir: 'LONG',
+    hcLastReportText: '',
+    hcPriceCache: {},
+    hcChartsCache: {},
     availableModels: [],
     apiSource: 'fapi',
     lastWorkingHost: safeGetStorage('harcrypt_working_host', 'fapi'),
-    hostFailUntil: { fapi: 0, spot: 0, vision: 0 },
+    hostFailUntil: { fapi: 0, proxy: 0, spot: 0, vision: 0 },
     lastGeneratedSignalText: '',
     activeSignal: null,
     activeSignalHistoryId: null,
@@ -149,6 +173,7 @@
     crosshairIdx: { '5m': null, '15m': null, '30m': null, '1h': null },
     isRefreshing: false,
     isAnalyzing: false,
+    isHcAnalyzing: false,
     refreshTimer: null,
     tickerPollTimer: null,
     clockTimer: null,
@@ -310,10 +335,11 @@
     }
   }
 
-  async function fetchWithFallback(fapiUrl, spotUrl, visionUrl) {
+  async function fetchWithFallback(fapiUrl, spotUrl, visionUrl, proxyUrl = '') {
     const now = Date.now();
     const entries = [
       { key: 'fapi', url: fapiUrl, label: 'Live REST Futures' },
+      { key: 'proxy', url: proxyUrl, label: 'Proxy Futures (CF)' },
       { key: 'spot', url: spotUrl, label: 'Fallback Spot (Non-Futures)' },
       { key: 'vision', url: visionUrl, label: 'Fallback Vision (Spot)' }
     ].filter(e => Boolean(e.url));
@@ -329,6 +355,9 @@
     for (const candidate of sorted) {
       try {
         const data = await fetchJsonWithTimeout(candidate.url, 3500);
+        if (data && data.ok === false && data.error) {
+          throw new Error(data.error);
+        }
         state.lastWorkingHost = candidate.key;
         state.hostFailUntil[candidate.key] = 0;
         safeSetStorage('harcrypt_working_host', candidate.key);
@@ -442,7 +471,21 @@
       }
     }
 
-    autoAuditSignalHistory(getActiveSymbol(), last);
+    const activeSym = getActiveSymbol();
+    state.hcPriceCache[activeSym] = {
+      lastPrice: last,
+      markPrice: state.ticker.markPrice || last,
+      highPrice: state.ticker.highPrice || last,
+      lowPrice: state.ticker.lowPrice || last,
+      priceChangePercent: state.ticker.priceChangePercent || 0,
+      ts: Date.now()
+    };
+    if (state.mode === 'harcheck') {
+      renderHarCheckList();
+      updateHcDraftPreview();
+    }
+
+    autoAuditSignalHistory(activeSym, last);
   }
 
   function connectBinanceLiveStream(symbol) {
@@ -541,18 +584,23 @@
     const fapiTicker = `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${symbol}`;
     const spotTicker = `https://api.binance.com/api/v3/ticker/24hr?symbol=${symbol}`;
     const visionTicker = `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${symbol}`;
+    const proxyTicker = state.proxyUrl ? `${state.proxyUrl}/?action=ticker&symbol=${encodeURIComponent(symbol)}` : '';
 
     const fetchPrem = () => Date.now() >= (state.hostFailUntil.fapi || 0)
       ? fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${symbol}`, 3500).catch(() => null)
-      : Promise.resolve(null);
+      : (state.proxyUrl && Date.now() >= (state.hostFailUntil.proxy || 0)
+        ? fetchJsonWithTimeout(`${state.proxyUrl}/?action=premium&symbol=${encodeURIComponent(symbol)}`, 3500).catch(() => null)
+        : Promise.resolve(null));
 
     const fetchOi = () => Date.now() >= (state.hostFailUntil.fapi || 0)
       ? fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${symbol}`, 3500).catch(() => null)
-      : Promise.resolve(null);
+      : (state.proxyUrl && Date.now() >= (state.hostFailUntil.proxy || 0)
+        ? fetchJsonWithTimeout(`${state.proxyUrl}/?action=oi&symbol=${encodeURIComponent(symbol)}`, 3500).catch(() => null)
+        : Promise.resolve(null));
 
     try {
       const [tData, mData, oiData] = await Promise.all([
-        fetchWithFallback(fapiTicker, spotTicker, visionTicker),
+        fetchWithFallback(fapiTicker, spotTicker, visionTicker, proxyTicker),
         fetchPrem(),
         fetchOi()
       ]);
@@ -579,6 +627,7 @@
 
       if (isFinite(last) && last > 0) {
         state.ticker = { lastPrice: last, markPrice: mark, priceChangePercent: chg, highPrice: hi, lowPrice: lo };
+        state.hcPriceCache[symbol] = { lastPrice: last, markPrice: mark, priceChangePercent: chg, highPrice: hi, lowPrice: lo, ts: Date.now() };
         updateHeaderTickerUI();
         updateFuturesMetaUI();
         return;
@@ -595,6 +644,7 @@
       highPrice: jitter * 1.021,
       lowPrice: jitter * 0.979
     };
+    state.hcPriceCache[symbol] = { ...state.ticker, ts: Date.now() };
     updateConnBadge('synthetic', 'Mode Simulasi Offline');
     updateHeaderTickerUI();
     updateFuturesMetaUI();
@@ -604,8 +654,9 @@
     const fapiUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
     const spotUrl = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
     const visionUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const proxyUrl = state.proxyUrl ? `${state.proxyUrl}/?action=klines&symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}` : '';
     try {
-      const raw = await fetchWithFallback(fapiUrl, spotUrl, visionUrl);
+      const raw = await fetchWithFallback(fapiUrl, spotUrl, visionUrl, proxyUrl);
       if (!Array.isArray(raw) || raw.length === 0) throw new Error('Empty klines');
       return raw.map(k => ({
         openTime: Number(k[0]),
@@ -755,7 +806,7 @@
   }
 
   async function refreshAllData(forceFull = false) {
-    if (!forceFull && (document.hidden || state.isAnalyzing)) return;
+    if (!forceFull && (document.hidden || state.isAnalyzing || state.isHcAnalyzing)) return;
     const sym = getActiveSymbol();
     connectBinanceLiveStream(sym);
 
@@ -767,6 +818,8 @@
         await Promise.all([fetchTickerData(sym), refreshFuturesData()]);
       } else if (state.mode === 'naikturun') {
         await Promise.all([fetchTickerData(sym), refreshNaikTurunData(forceFull)]);
+      } else if (state.mode === 'harcheck') {
+        await refreshHarCheckPrices();
       } else {
         await fetchTickerData(sym);
       }
@@ -924,14 +977,16 @@
   }
 
   function switchMode(newMode) {
-    if (!['futures', 'naikturun', 'history'].includes(newMode)) return;
+    if (!['futures', 'naikturun', 'harcheck', 'history'].includes(newMode)) return;
     state.mode = newMode;
 
     const views = {
       futures: document.getElementById('viewFutures'),
       naikturun: document.getElementById('viewNaikTurun'),
+      harcheck: document.getElementById('viewHarCheck'),
       history: document.getElementById('viewHistory')
     };
+    const topPairTickerWrap = document.getElementById('topPairTickerWrap');
     const addWrap = document.getElementById('addCoinBarWrap');
     const sugRow = document.getElementById('quickCoinSuggestions');
     const futuresMetaBar = document.getElementById('futuresMetaBar');
@@ -941,52 +996,70 @@
     });
 
     if (newMode === 'futures') {
+      topPairTickerWrap?.classList.remove('hidden');
       addWrap?.classList.remove('hidden');
       futuresMetaBar?.classList.remove('hidden');
     } else if (newMode === 'naikturun') {
+      topPairTickerWrap?.classList.remove('hidden');
       addWrap?.classList.add('hidden');
       sugRow?.classList.add('hidden');
       futuresMetaBar?.classList.add('hidden');
       toggleInlineAddCoin(false);
       const tag = document.getElementById('ntPairTag');
       if (tag) tag.textContent = state.ntSymbol;
+    } else if (newMode === 'harcheck') {
+      topPairTickerWrap?.classList.add('hidden');
+      addWrap?.classList.add('hidden');
+      sugRow?.classList.add('hidden');
+      futuresMetaBar?.classList.add('hidden');
+      toggleInlineAddCoin(false);
+      renderHarCheckList();
+      updateHcDraftPreview();
     } else {
+      topPairTickerWrap?.classList.add('hidden');
       addWrap?.classList.add('hidden');
       sugRow?.classList.add('hidden');
       futuresMetaBar?.classList.add('hidden');
       renderHistoryView();
     }
 
-    // Update desktop tab styles
+    // Update desktop tab styles (4 tabs)
     const tabMap = {
       futures: document.getElementById('tabBtnFutures'),
       naikturun: document.getElementById('tabBtnNaikTurun'),
+      harcheck: document.getElementById('tabBtnHarCheck'),
       history: document.getElementById('tabBtnHistory')
     };
     Object.entries(tabMap).forEach(([k, btn]) => {
       if (!btn) return;
       if (k === newMode) {
-        btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 bg-hc-gold text-black shadow-md shadow-hc-gold/25';
+        const activeBg = k === 'harcheck'
+          ? 'bg-hc-cyan text-black shadow-md shadow-hc-cyan/25'
+          : 'bg-hc-gold text-black shadow-md shadow-hc-gold/25';
+        btn.className = `py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${activeBg}`;
       } else {
         btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border';
       }
     });
 
-    // Update mobile bottom nav styles
-    ['futures', 'naikturun', 'history'].forEach(k => {
+    // Update mobile bottom nav styles (4 pure tabs)
+    ['futures', 'naikturun', 'harcheck', 'history'].forEach(k => {
       const mb = document.getElementById(`mnav_${k}`);
       if (!mb) return;
+      const activeCol = k === 'harcheck' ? 'text-hc-cyan' : 'text-hc-gold';
       mb.className = k === newMode
-        ? 'flex flex-col items-center justify-center gap-0.5 text-hc-gold font-black text-[10px]'
-        : 'flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px]';
+        ? `relative flex flex-col items-center justify-center gap-0.5 ${activeCol} font-black text-[10px] py-1`
+        : 'relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1';
     });
 
-    renderPairPills();
+    if (newMode === 'futures' || newMode === 'naikturun') {
+      renderPairPills();
+    }
     if (newMode === 'futures') {
       buildFuturesChartCards();
       scheduleChartRepaint(true);
     }
-    refreshAllData(newMode === 'naikturun');
+    refreshAllData(newMode === 'naikturun' || newMode === 'harcheck');
   }
 
   function setChartLayout(layout) {
@@ -1192,12 +1265,22 @@
     const modal = document.getElementById('settingsModal');
     const keyInp = document.getElementById('inputApiKey');
     const modelSel = document.getElementById('selectGeminiModel');
-    if (keyInp) {
-      keyInp.type = 'password';
-      keyInp.value = state.apiKey || '';
-    }
+    const proxyInp = document.getElementById('inputProxyUrl');
+    const bnKeyInp = document.getElementById('inputBinanceKey');
+    const bnSecInp = document.getElementById('inputBinanceSecret');
+    const pinInp = document.getElementById('inputProxyPin');
+
+    if (keyInp) { keyInp.type = 'password'; keyInp.value = state.apiKey || ''; }
     const visBtn = document.getElementById('btnToggleKeyVis');
     if (visBtn) visBtn.textContent = 'Tampilkan';
+
+    if (proxyInp) proxyInp.value = state.proxyUrl || DEFAULT_PROXY_URL;
+    if (bnKeyInp) bnKeyInp.value = state.binanceKey || '';
+    if (bnSecInp) { bnSecInp.type = 'password'; bnSecInp.value = state.binanceSecret || ''; }
+    const bnVisBtn = document.getElementById('btnToggleBnSec');
+    if (bnVisBtn) bnVisBtn.textContent = 'Tampilkan';
+    if (pinInp) { pinInp.type = 'password'; pinInp.value = state.proxyPin || ''; }
+
     state.geminiModel = normalizeGeminiModel(state.geminiModel);
     if (modelSel) {
       ensureModelOptionExists(modelSel, state.geminiModel);
@@ -1213,17 +1296,21 @@
     document.getElementById('settingsModal')?.classList.add('hidden');
   }
 
-  function toggleApiKeyVisibility() {
-    const keyInp = document.getElementById('inputApiKey');
-    const visBtn = document.getElementById('btnToggleKeyVis');
-    if (!keyInp || !visBtn) return;
-    if (keyInp.type === 'password') {
-      keyInp.type = 'text';
-      visBtn.textContent = 'Sembunyikan';
+  function togglePasswordVisibility(inputId, btnId) {
+    const inp = document.getElementById(inputId);
+    const btn = document.getElementById(btnId);
+    if (!inp) return;
+    if (inp.type === 'password') {
+      inp.type = 'text';
+      if (btn) btn.textContent = 'Sembunyikan';
     } else {
-      keyInp.type = 'password';
-      visBtn.textContent = 'Tampilkan';
+      inp.type = 'password';
+      if (btn) btn.textContent = 'Tampilkan';
     }
+  }
+
+  function toggleApiKeyVisibility() {
+    togglePasswordVisibility('inputApiKey', 'btnToggleKeyVis');
   }
 
   function ensureModelOptionExists(selectEl, modelId) {
@@ -1325,12 +1412,28 @@
   function saveSettings() {
     const keyInp = document.getElementById('inputApiKey');
     const modelSel = document.getElementById('selectGeminiModel');
+    const proxyInp = document.getElementById('inputProxyUrl');
+    const bnKeyInp = document.getElementById('inputBinanceKey');
+    const bnSecInp = document.getElementById('inputBinanceSecret');
+    const pinInp = document.getElementById('inputProxyPin');
+
     state.apiKey = keyInp ? keyInp.value.trim() : '';
     state.geminiModel = normalizeGeminiModel(modelSel ? modelSel.value : 'gemini-2.5-flash');
+    state.proxyUrl = (proxyInp ? proxyInp.value.trim() : DEFAULT_PROXY_URL).replace(/\/+$/, '');
+    state.binanceKey = bnKeyInp ? bnKeyInp.value.trim() : '';
+    state.binanceSecret = bnSecInp ? bnSecInp.value.trim() : '';
+    state.proxyPin = pinInp ? pinInp.value.trim() : '';
+    state.hostFailUntil.proxy = 0;
+
     safeSetStorage('harcrypt_gemini_key', state.apiKey);
     safeSetStorage('harcrypt_gemini_model', state.geminiModel);
+    safeSetStorage('harcrypt_proxy_url', state.proxyUrl);
+    safeSetStorage('harcrypt_binance_key', state.binanceKey);
+    safeSetStorage('harcrypt_binance_secret', state.binanceSecret);
+    safeSetStorage('harcrypt_proxy_pin', state.proxyPin);
+
     closeSettingsModal();
-    showToast('Pengaturan API berhasil disimpan!', 'success');
+    showToast('Pengaturan API & Proxy berhasil disimpan!', 'success');
   }
 
   // =========================================================================
@@ -2382,6 +2485,717 @@ Output HANYA JSON valid (tanpa teks lain):
   }
 
   // =========================================================================
+  // 10B. HARCHECK — FLOATING POSITION & HEDGE CHECKER + BINANCE READ-ONLY SYNC
+  // =========================================================================
+  function getAllHcPositions() {
+    return [
+      ...state.hcSyncedPositions.map(p => ({ ...p, source: 'binance' })),
+      ...state.hcManualPositions.map(p => ({ ...p, source: 'manual' }))
+    ];
+  }
+
+  function buildHedgeMap(positions) {
+    const bySym = {};
+    positions.forEach(p => {
+      const sym = String(p.symbol || '').toUpperCase();
+      if (!bySym[sym]) bySym[sym] = { long: false, short: false };
+      if (String(p.dir || '').toUpperCase() === 'LONG') bySym[sym].long = true;
+      if (String(p.dir || '').toUpperCase() === 'SHORT') bySym[sym].short = true;
+    });
+    const map = {};
+    Object.entries(bySym).forEach(([sym, flags]) => {
+      map[sym] = flags.long && flags.short;
+    });
+    return map;
+  }
+
+  function updateHcBadges() {
+    const count = getAllHcPositions().length;
+    [document.getElementById('hcBadgeDesktop'), document.getElementById('hcBadgeMobile')].forEach(el => {
+      if (!el) return;
+      if (count > 0) {
+        el.textContent = String(count);
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  function saveHcManualList() {
+    safeSetStorage('harcrypt_hc_manual_positions', JSON.stringify(state.hcManualPositions));
+    updateHcBadges();
+  }
+
+  function saveHcSyncedList() {
+    safeSetStorage('harcrypt_hc_synced_positions', JSON.stringify(state.hcSyncedPositions));
+    updateHcBadges();
+  }
+
+  function setHcDir(dir) {
+    state.hcDraftDir = dir === 'SHORT' ? 'SHORT' : 'LONG';
+    const bLong = document.getElementById('hcDirLong');
+    const bShort = document.getElementById('hcDirShort');
+    if (bLong) {
+      bLong.className = state.hcDraftDir === 'LONG'
+        ? 'py-1.5 rounded text-xs font-black bg-hc-green text-black transition'
+        : 'py-1.5 rounded text-xs font-bold text-slate-300 hover:text-white transition';
+    }
+    if (bShort) {
+      bShort.className = state.hcDraftDir === 'SHORT'
+        ? 'py-1.5 rounded text-xs font-black bg-hc-red text-white transition'
+        : 'py-1.5 rounded text-xs font-bold text-slate-300 hover:text-white transition';
+    }
+    updateHcDraftPreview();
+  }
+
+  function readHcDraftForm() {
+    const sym = normalizePairSymbol(document.getElementById('hcPair')?.value || '');
+    const entry = parseFloat(document.getElementById('hcEntry')?.value || '');
+    const size = parseFloat(document.getElementById('hcSize')?.value || '') || 0;
+    const lev = Math.max(1, Math.min(125, parseFloat(document.getElementById('hcLev')?.value || '10') || 10));
+    const tp = parseFloat(document.getElementById('hcTp')?.value || '') || null;
+    const sl = parseFloat(document.getElementById('hcSl')?.value || '') || null;
+    const note = String(document.getElementById('hcNote')?.value || '').trim();
+    return {
+      symbol: sym || 'ETHUSDT',
+      dir: state.hcDraftDir,
+      entry,
+      size,
+      lev,
+      tp,
+      sl,
+      note
+    };
+  }
+
+  function updateHcDraftPreview() {
+    const el = document.getElementById('hcDraftPreview');
+    if (!el) return;
+    const d = readHcDraftForm();
+    if (!isFinite(d.entry) || d.entry <= 0) {
+      el.classList.add('hidden');
+      return;
+    }
+    const cached = state.hcPriceCache[d.symbol];
+    const liveMark = cached ? (cached.markPrice || cached.lastPrice) : d.entry;
+    const flt = Q.calcFloatingPositionMetrics(d, liveMark);
+    const col = flt.isProfit ? 'text-hc-green' : 'text-hc-red';
+    el.classList.remove('hidden');
+    el.innerHTML = `Mark ${Q.escapeHtml(d.symbol)}: <b class="text-white">${Q.formatPrice(liveMark)}</b> • Floating: <b class="${col}">${flt.rawPct >= 0 ? '+' : ''}${flt.rawPct.toFixed(2)}%</b> (ROI ${flt.roiPct >= 0 ? '+' : ''}${flt.roiPct.toFixed(1)}%)${flt.pnlUsdt !== null ? ` • Est. <b class="${col}">${flt.pnlUsdt >= 0 ? '+' : ''}$${flt.pnlUsdt.toFixed(2)}</b>` : ''}`;
+  }
+
+  function saveHcManualPosition() {
+    const d = readHcDraftForm();
+    if (!isFinite(d.entry) || d.entry <= 0) {
+      showToast('Isi Harga Entry yang valid terlebih dahulu!', 'warn');
+      document.getElementById('hcEntry')?.focus();
+      return;
+    }
+    const id = 'mn_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    state.hcManualPositions.unshift({
+      id,
+      symbol: d.symbol,
+      dir: d.dir,
+      entry: d.entry,
+      size: d.size,
+      lev: d.lev,
+      tp: d.tp,
+      sl: d.sl,
+      note: d.note,
+      markPrice: (state.hcPriceCache[d.symbol] && state.hcPriceCache[d.symbol].markPrice) || d.entry,
+      liqPrice: null,
+      source: 'manual',
+      createdAt: Date.now()
+    });
+    saveHcManualList();
+    renderHarCheckList();
+    refreshHarCheckPrices();
+    showToast(`Posisi ${d.symbol} ${d.dir} disimpan ke HarCheck!`, 'success');
+  }
+
+  function deleteHcManualPosition(id) {
+    state.hcManualPositions = state.hcManualPositions.filter(p => p.id !== id);
+    saveHcManualList();
+    renderHarCheckList();
+    showToast('Posisi manual dihapus.', 'info');
+  }
+
+  async function testBinanceProxy() {
+    const proxyInp = document.getElementById('inputProxyUrl');
+    const hint = document.getElementById('proxyStatusHint');
+    const btn = document.getElementById('btnTestProxy');
+    const base = (proxyInp ? proxyInp.value.trim() : state.proxyUrl).replace(/\/+$/, '');
+    if (!base) {
+      if (hint) hint.innerHTML = '<span class="text-hc-red font-bold">✕ Proxy URL masih kosong.</span>';
+      return;
+    }
+    if (btn) btn.textContent = 'Menguji...';
+    if (hint) hint.textContent = 'Menghubungi Cloudflare Worker proxy...';
+    try {
+      const data = await fetchJsonWithTimeout(`${base}/?action=health`, 6000);
+      if (data && data.ok) {
+        const modeTxt = data.hasServerSecrets ? 'Server Secrets Aktif ✅' : 'Mode Key Lokal (belum ada Server Secrets)';
+        const pinTxt = data.pinProtected ? ' • PIN Aktif' : '';
+        if (hint) {
+          hint.innerHTML = `<span class="text-hc-green font-bold">✓ OK v${Q.escapeHtml(data.version || '')} (${Q.escapeHtml(data.colo || '-')}) — ${modeTxt}${pinTxt}</span>`;
+        }
+        showToast('Proxy Binance Read-Only terhubung!', 'success');
+      } else {
+        throw new Error(data?.error || 'Respons tidak valid');
+      }
+    } catch (err) {
+      if (hint) hint.innerHTML = `<span class="text-hc-red font-bold">✕ Gagal: ${Q.escapeHtml(err.message)}</span>`;
+      showToast(`Tes proxy gagal: ${err.message}`, 'error');
+    } finally {
+      if (btn) btn.textContent = '🧪 Tes Proxy';
+    }
+  }
+
+  async function syncBinancePositions() {
+    const btn = document.getElementById('btnSyncBinance');
+    const proxyBase = (state.proxyUrl || DEFAULT_PROXY_URL).replace(/\/+$/, '');
+    if (!proxyBase) {
+      showToast('Isi Binance Proxy URL di Pengaturan API dulu.', 'warn');
+      openSettingsModal();
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="animate-spin">⏳</span><span>Sync...</span>';
+    }
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (state.proxyPin) headers['X-Proxy-Pin'] = state.proxyPin;
+      const bodyObj = (state.binanceKey && state.binanceSecret)
+        ? { apiKey: state.binanceKey, apiSecret: state.binanceSecret }
+        : {};
+
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(`${proxyBase}/?action=positions`, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify(bodyObj)
+      });
+      clearTimeout(tid);
+
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      if (!res.ok || !data.ok) {
+        const errCode = data?.error || `HTTP ${res.status}`;
+        if (errCode === 'MISSING_API_CREDENTIALS' || errCode === 'CREDENTIALS_REQUIRED_VIA_SECRET_OR_POST') {
+          showToast('API Key Binance Read-Only belum dipasang di Cloudflare Secrets / Pengaturan API.', 'warn', 4500);
+          openSettingsModal();
+          return;
+        }
+        if (errCode === 'INVALID_PIN') {
+          showToast('Proxy PIN salah. Cek kembali di Pengaturan API.', 'error', 4000);
+          openSettingsModal();
+          return;
+        }
+        throw new Error(errCode);
+      }
+
+      const positions = Array.isArray(data.positions) ? data.positions : [];
+      state.hcSyncedPositions = positions;
+      positions.forEach(p => {
+        if (p.markPrice > 0) {
+          state.hcPriceCache[p.symbol] = {
+            ...(state.hcPriceCache[p.symbol] || {}),
+            lastPrice: p.markPrice,
+            markPrice: p.markPrice,
+            ts: Date.now()
+          };
+        }
+      });
+      saveHcSyncedList();
+      renderHarCheckList();
+
+      if (positions.length === 0) {
+        showToast('Sync berhasil — tidak ada posisi Futures terbuka saat ini.', 'info');
+      } else {
+        showToast(`Sync berhasil! ${positions.length} posisi terbuka dimuat dari Binance.`, 'success');
+      }
+    } catch (err) {
+      showToast(`Sync Binance gagal: ${err.message}`, 'error', 4000);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span>🔄</span><span>Sync Binance</span>';
+      }
+    }
+  }
+
+  async function refreshHarCheckPrices() {
+    const positions = getAllHcPositions();
+    const syms = Array.from(new Set(positions.map(p => String(p.symbol || '').toUpperCase()).filter(Boolean)));
+    if (syms.length === 0) return;
+
+    await Promise.all(syms.map(async sym => {
+      try {
+        const fapiT = `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${sym}`;
+        const spotT = `https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}`;
+        const visionT = `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${sym}`;
+        const proxyT = state.proxyUrl ? `${state.proxyUrl}/?action=ticker&symbol=${encodeURIComponent(sym)}` : '';
+        const tData = await fetchWithFallback(fapiT, spotT, visionT, proxyT);
+        const last = parseFloat(tData.lastPrice);
+        if (isFinite(last) && last > 0) {
+          state.hcPriceCache[sym] = {
+            lastPrice: last,
+            markPrice: last,
+            highPrice: parseFloat(tData.highPrice || last),
+            lowPrice: parseFloat(tData.lowPrice || last),
+            priceChangePercent: parseFloat(tData.priceChangePercent || 0),
+            ts: Date.now()
+          };
+        }
+      } catch (e) {}
+    }));
+    if (state.mode === 'harcheck') renderHarCheckList();
+  }
+
+  async function ensureHcSymbolTelemetry(symbol) {
+    const sym = String(symbol || '').toUpperCase();
+    const cached = state.hcChartsCache[sym];
+    if (cached && (Date.now() - cached.ts < 15000)) {
+      return cached;
+    }
+
+    const tickerP = (async () => {
+      try {
+        const fapiT = `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${sym}`;
+        const spotT = `https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}`;
+        const visionT = `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${sym}`;
+        const proxyT = state.proxyUrl ? `${state.proxyUrl}/?action=ticker&symbol=${encodeURIComponent(sym)}` : '';
+        const [tData, mData] = await Promise.all([
+          fetchWithFallback(fapiT, spotT, visionT, proxyT),
+          Date.now() >= (state.hostFailUntil.fapi || 0)
+            ? fetchJsonWithTimeout(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${sym}`, 3500).catch(() => null)
+            : Promise.resolve(null)
+        ]);
+        const last = parseFloat(tData.lastPrice);
+        const mark = mData && mData.markPrice ? parseFloat(mData.markPrice) : last;
+        const fr = mData && mData.lastFundingRate !== undefined ? parseFloat(mData.lastFundingRate) : null;
+        if (isFinite(last) && last > 0) {
+          return {
+            ticker: { lastPrice: last, markPrice: mark, highPrice: parseFloat(tData.highPrice || last), lowPrice: parseFloat(tData.lowPrice || last), priceChangePercent: parseFloat(tData.priceChangePercent || 0) },
+            futuresMeta: { fundingRate: isFinite(fr) ? fr : null, openInterest: null }
+          };
+        }
+      } catch (e) {}
+      const fallback = state.hcPriceCache[sym] || { lastPrice: BASE_PRICES[sym] || 100, markPrice: BASE_PRICES[sym] || 100, highPrice: (BASE_PRICES[sym] || 100) * 1.02, lowPrice: (BASE_PRICES[sym] || 100) * 0.98, priceChangePercent: 0 };
+      return { ticker: fallback, futuresMeta: { fundingRate: null, openInterest: null } };
+    })();
+
+    const chartsP = Promise.all(
+      SCALPER_TFS.map(async tf => {
+        const raw = await fetchKlines(sym, tf, FETCH_CANDLES);
+        return { tf, computed: Q.computeTimeframeData(raw, VISIBLE_CANDLES) };
+      })
+    );
+
+    const [tk, chartResults] = await Promise.all([tickerP, chartsP]);
+    const chartsData = {};
+    chartResults.forEach(({ tf, computed }) => { chartsData[tf] = computed; });
+    state.hcPriceCache[sym] = { ...tk.ticker, ts: Date.now() };
+    const metrics = Q.collectTelemetryMetrics(sym, tk.ticker, chartsData, tk.futuresMeta);
+    const entry = { metrics, ticker: tk.ticker, chartsData, ts: Date.now() };
+    state.hcChartsCache[sym] = entry;
+    return entry;
+  }
+
+  function renderHarCheckList() {
+    updateHcBadges();
+    const listEl = document.getElementById('hcPositionsList');
+    if (!listEl) return;
+
+    const positions = getAllHcPositions();
+    const hedgeMap = buildHedgeMap(positions);
+
+    let profitCnt = 0;
+    let lossCnt = 0;
+    let totalPnl = 0;
+    let hasAnyUsdtPnl = false;
+
+    const cardsHtml = positions.map(p => {
+      const sym = String(p.symbol || '').toUpperCase();
+      const cached = state.hcPriceCache[sym];
+      const liveMark = cached ? (cached.markPrice || cached.lastPrice) : (p.markPrice || p.entry);
+      const flt = Q.calcFloatingPositionMetrics(p, liveMark);
+      if (flt.isProfit) profitCnt++; else lossCnt++;
+      if (flt.pnlUsdt !== null && isFinite(flt.pnlUsdt)) {
+        totalPnl += flt.pnlUsdt;
+        hasAnyUsdtPnl = true;
+      }
+
+      const isLong = String(p.dir || 'LONG').toUpperCase() === 'LONG';
+      const isHedged = Boolean(hedgeMap[sym]);
+      const pnlCol = flt.isProfit ? 'text-hc-green' : 'text-hc-red';
+      const srcBadge = p.source === 'binance'
+        ? '<span class="px-1.5 py-0.5 rounded bg-hc-cyan/20 border border-hc-cyan/50 text-hc-cyan text-[9px] font-black">BINANCE LIVE</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-hc-elevated border border-hc-border text-slate-300 text-[9px] font-bold">MANUAL</span>';
+      const hedgeBadge = isHedged
+        ? '<span class="px-1.5 py-0.5 rounded bg-hc-gold/20 border border-hc-gold/60 text-hc-gold text-[9px] font-black">⚖️ HEDGE</span>'
+        : '';
+      const delBtn = p.source === 'manual'
+        ? `<button type="button" onclick="deleteHcManualPosition('${Q.escapeHtml(p.id)}')" class="px-2 py-1.5 rounded-lg bg-hc-elevated hover:bg-hc-red/20 text-slate-400 hover:text-hc-red text-xs font-bold transition">✕</button>`
+        : '';
+
+      const baseUnit = Q.escapeHtml(sym.replace(/USDT$/i, ''));
+      const pnlText = flt.pnlUsdt !== null
+        ? `${flt.pnlUsdt >= 0 ? '+' : ''}$${flt.pnlUsdt.toFixed(2)}`
+        : `${flt.rawPct >= 0 ? '+' : ''}${flt.rawPct.toFixed(2)}%`;
+
+      return `
+        <div class="bg-hc-card border ${isHedged ? 'border-hc-gold/60' : 'border-hc-border'} rounded-xl p-3.5 space-y-2.5 shadow-md">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-sm font-black text-white">${Q.escapeHtml(sym)}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-black ${isLong ? 'bg-hc-green text-black' : 'bg-hc-red text-white'}">${Q.escapeHtml(p.dir)} ${flt.lev}x</span>
+              ${srcBadge}${hedgeBadge}
+            </div>
+            <div class="text-right font-num">
+              <div class="text-sm font-black ${pnlCol}">${pnlText}</div>
+              <div class="text-[10px] ${pnlCol}">${flt.rawPct >= 0 ? '+' : ''}${flt.rawPct.toFixed(2)}% (ROI ${flt.roiPct >= 0 ? '+' : ''}${flt.roiPct.toFixed(1)}%)</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-num bg-hc-bg rounded-lg p-2.5 border border-hc-border">
+            <div><span class="text-[9px] text-hc-sub font-sans block">Entry</span><b class="text-white">${Q.formatPrice(flt.entry)}</b></div>
+            <div><span class="text-[9px] text-hc-sub font-sans block">Mark Live</span><b class="text-hc-gold">${Q.formatPrice(liveMark)}</b></div>
+            <div><span class="text-[9px] text-hc-sub font-sans block">Size</span><b class="text-slate-200">${flt.sizeCoin > 0 ? flt.sizeCoin + ' ' + baseUnit : '--'}</b></div>
+            <div><span class="text-[9px] text-hc-sub font-sans block">Liq / TP / SL</span><b class="text-slate-300">${p.liqPrice ? Q.formatPrice(p.liqPrice) : '--'}</b></div>
+          </div>
+
+          ${(p.tp || p.sl || p.note) ? `
+            <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
+              ${p.tp ? `<span class="px-2 py-0.5 rounded bg-hc-green/10 text-hc-green font-num font-bold">TP: ${Q.formatPrice(p.tp)}</span>` : ''}
+              ${p.sl ? `<span class="px-2 py-0.5 rounded bg-hc-red/10 text-hc-red font-num font-bold">SL: ${Q.formatPrice(p.sl)}</span>` : ''}
+              ${p.note ? `<span class="italic text-slate-400 truncate">${Q.escapeHtml(p.note)}</span>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="flex items-center justify-end gap-1.5">
+            <button type="button" onclick="runHarCheckSingle('${Q.escapeHtml(p.id)}')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg bg-hc-cyan hover:brightness-110 text-black text-xs font-black transition active:scale-95">
+              🔍 Cek Posisi
+            </button>
+            ${delBtn}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const elTotal = document.getElementById('hcSumTotal');
+    const elProf = document.getElementById('hcSumProfit');
+    const elLoss = document.getElementById('hcSumLoss');
+    const elPnl = document.getElementById('hcSumPnl');
+    if (elTotal) elTotal.textContent = String(positions.length);
+    if (elProf) elProf.textContent = String(profitCnt);
+    if (elLoss) elLoss.textContent = String(lossCnt);
+    if (elPnl) {
+      if (hasAnyUsdtPnl) {
+        elPnl.textContent = `${totalPnl >= 0 ? '+' : ''}$${totalPnl.toFixed(2)}`;
+        elPnl.className = `font-num text-base font-black ${totalPnl >= 0 ? 'text-hc-green' : 'text-hc-red'}`;
+      } else {
+        elPnl.textContent = '$0.00';
+        elPnl.className = 'font-num text-base font-black text-slate-300';
+      }
+    }
+
+    if (positions.length === 0) {
+      listEl.innerHTML = `
+        <div class="bg-hc-card border border-dashed border-hc-border rounded-xl p-6 text-center space-y-2">
+          <div class="text-sm font-black text-white">Belum ada posisi yang dipantau</div>
+          <p class="text-xs text-slate-400">
+            Klik <b class="text-hc-cyan">🔄 Sync Binance</b> untuk menarik otomatis semua posisi terbuka (Read-Only), atau buka <b class="text-white">+ Tambah Posisi Manual</b> di bawah.
+          </p>
+        </div>
+      `;
+    } else {
+      listEl.innerHTML = cardsHtml;
+    }
+  }
+
+  function renderHcAuditCards(audits, bannerHtml = '', modelLabel = 'Local Quant 4-TF') {
+    const card = document.getElementById('hcAuditCard');
+    const body = document.getElementById('hcAuditBody');
+    const badge = document.getElementById('hcModelBadge');
+    if (!card || !body) return;
+
+    if (badge) badge.textContent = modelLabel;
+    card.classList.remove('hidden');
+
+    const esc = Q.escapeHtml;
+    state.hcLastReportText = audits.map(a => [
+      `🛡️ HARCHECK — ${a.symbol} (${a.dir} ${a.lev}x @ ${Q.formatPrice(a.entry)})`,
+      `Mark: ${Q.formatPrice(a.markPrice)} | Floating: ${a.flt.rawPct >= 0 ? '+' : ''}${a.flt.rawPct.toFixed(2)}%${a.flt.pnlUsdt !== null ? ` (${a.flt.pnlUsdt >= 0 ? '+' : ''}$${a.flt.pnlUsdt.toFixed(2)})` : ''}`,
+      `VONIS: ${a.verdict} (Skor: ${a.healthScore}% | Tren 4-TF: ${a.trendStatus})`,
+      `Ringkasan: ${a.ringkasan}`,
+      `SL: ${a.rekomendasiSl}`,
+      `TP: ${a.rekomendasiTp}`,
+      `Aksi:`,
+      ...(a.aksiKonkret || []).map((x, i) => `${i + 1}. ${x}`),
+      a.hedgeNote ? a.hedgeNote : '',
+      `⚠️ ${a.peringatan}`
+    ].filter(Boolean).join('\n')).join('\n\n---\n\n');
+
+    body.innerHTML = `
+      <div id="hcRefiningSlot">${bannerHtml}</div>
+      ${audits.map(a => {
+        const toneCls = a.verdictTone === 'green'
+          ? 'border-hc-green/70 bg-hc-green/[0.08] text-hc-green'
+          : a.verdictTone === 'red'
+            ? 'border-hc-red/70 bg-hc-red/[0.08] text-hc-red'
+            : 'border-hc-gold/70 bg-hc-gold/[0.08] text-hc-gold';
+        const barCls = a.verdictTone === 'green' ? 'bg-hc-green' : a.verdictTone === 'red' ? 'bg-hc-red' : 'bg-hc-gold';
+        const isLong = a.dir === 'LONG';
+        const pnlCol = a.flt.isProfit ? 'text-hc-green' : 'text-hc-red';
+        const pnlTxt = a.flt.pnlUsdt !== null
+          ? `${a.flt.pnlUsdt >= 0 ? '+' : ''}$${a.flt.pnlUsdt.toFixed(2)} (${a.flt.rawPct >= 0 ? '+' : ''}${a.flt.rawPct.toFixed(2)}%)`
+          : `${a.flt.rawPct >= 0 ? '+' : ''}${a.flt.rawPct.toFixed(2)}%`;
+
+        return `
+          <div class="bg-hc-bg border border-hc-border rounded-xl p-3.5 sm:p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-hc-border">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-black text-white">${esc(a.symbol)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-black ${isLong ? 'bg-hc-green text-black' : 'bg-hc-red text-white'}">${esc(a.dir)} ${a.lev}x</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-hc-elevated text-slate-300 font-bold">${a.source === 'ai' ? 'AI' : 'QUANT'}</span>
+              </div>
+              <span class="font-num text-xs font-black ${pnlCol}">${pnlTxt}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="sm:col-span-2 border rounded-xl p-3 ${toneCls}">
+                <span class="text-[10px] font-black uppercase tracking-wider opacity-80 block">VONIS TINDAKAN</span>
+                <div class="text-sm sm:text-base font-black mt-0.5">${esc(a.verdict)}</div>
+                <div class="text-[11px] font-bold mt-0.5 text-slate-200">Tren 4-TF: ${esc(a.trendStatus)} • Mark: ${Q.formatPrice(a.markPrice)}</div>
+              </div>
+              <div class="bg-hc-card border border-hc-border rounded-xl p-3">
+                <span class="text-[10px] font-bold uppercase text-hc-sub block">SKOR KEAMANAN</span>
+                <div class="font-num text-xl font-black mt-0.5 text-white">${a.healthScore}%</div>
+                <div class="w-full h-1.5 rounded-full bg-hc-elevated mt-1.5 overflow-hidden">
+                  <div class="h-full ${barCls}" style="width:${a.healthScore}%"></div>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-xs text-slate-100 leading-relaxed">${esc(a.ringkasan)}</p>
+            ${a.hedgeNote ? `<div class="p-2.5 rounded-lg bg-hc-gold/10 border border-hc-gold/50 text-[11px] font-bold text-amber-200">${esc(a.hedgeNote)}</div>` : ''}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-lg bg-hc-red/10 border border-hc-red/40">
+                <span class="text-[10px] font-black text-hc-red uppercase block">REKOMENDASI SL</span>
+                <span class="font-num font-bold text-white">${esc(a.rekomendasiSl)}</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-hc-green/10 border border-hc-green/40">
+                <span class="text-[10px] font-black text-hc-green uppercase block">REKOMENDASI TP</span>
+                <span class="font-num font-bold text-white">${esc(a.rekomendasiTp)}</span>
+              </div>
+            </div>
+
+            <div class="text-xs space-y-1.5">
+              <div class="text-[10px] font-black uppercase text-hc-gold">Langkah Aksi Konkret</div>
+              <ol class="space-y-1 text-slate-100 list-decimal list-inside">
+                ${(a.aksiKonkret || []).map(x => `<li>${esc(x)}</li>`).join('')}
+              </ol>
+            </div>
+
+            <details class="text-[11px] text-slate-300">
+              <summary class="cursor-pointer font-bold text-hc-cyan hover:underline select-none">Lihat rincian 4-TF</summary>
+              <ul class="mt-1.5 space-y-1 pl-3 border-l-2 border-hc-cyan/50">
+                ${(a.analisa4Tf || []).map(x => `<li>${esc(x)}</li>`).join('')}
+              </ul>
+            </details>
+
+            <div class="text-[11px] text-amber-200/90 font-semibold">⚠️ ${esc(a.peringatan)}</div>
+          </div>
+        `;
+      }).join('')}
+    `;
+  }
+
+  function closeHarCheckAudit() {
+    cancelActiveGeminiRequest();
+    document.getElementById('hcAuditCard')?.classList.add('hidden');
+  }
+
+  function copyHarCheckReport() {
+    const txt = state.hcLastReportText;
+    if (!txt) {
+      showToast('Belum ada laporan HarCheck untuk disalin.', 'warn');
+      return;
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(txt)
+        .then(() => showToast('Laporan HarCheck berhasil disalin!', 'success'))
+        .catch(() => fallbackCopyText(txt));
+    } else {
+      fallbackCopyText(txt);
+    }
+  }
+
+  async function callGeminiHarCheckBatch(items) {
+    const modelId = normalizeGeminiModel(state.geminiModel);
+    const summaryBlocks = items.map((it, idx) => {
+      const p = it.pos;
+      const a = it.localAudit;
+      const snap = Q.buildTechnicalSnapshotSummary(it.metrics);
+      return `[POS_${idx + 1}] ${p.symbol} ${p.dir} ${a.lev}x Entry:${Q.formatPrice(a.entry)} Mark:${Q.formatPrice(a.markPrice)} Float:${a.flt.rawPct.toFixed(2)}%${a.flt.pnlUsdt !== null ? ` ($${a.flt.pnlUsdt.toFixed(2)})` : ''} Hedge:${it.hasOppositeHedge ? 'YES' : 'NO'}\n${snap}`;
+    }).join('\n\n');
+
+    const prompt = `Kamu analis risiko Binance Futures "HarCheck v3.1" untuk posisi floating & hedge user.
+Aturan WAJIB:
+- Jika posisi PROFIT dan tren mulai melemah/divergensi: sarankan kunci profit parsial & TURUNKAN TP (LONG) / NAIKKAN TP (SHORT) dengan angka eksak.
+- Jika posisi PROFIT dan tren masih kuat: sarankan HOLD / TRAILING SL dengan angka eksak.
+- Jika posisi MINUS + Hedge=YES dan tren masih kuat melawan: sarankan TAHAN HEDGE / jangan buka tameng terlalu cepat sampai area support/resistance eksak.
+- Setiap langkah di aksiKonkret WAJIB pakai angka harga eksak!
+
+DATA:
+${summaryBlocks}
+
+Output HANYA JSON valid:
+{"audits":[{"index":1,"verdict":"string singkat","healthScore":60,"trendStatus":"BULLISH/BEARISH/SIDEWAYS","ringkasan":"1-2 kalimat tegas","analisa4Tf":["poin 1","poin 2"],"rekomendasiSl":"angka + alasan","rekomendasiTp":"angka + alasan","aksiKonkret":["langkah 1","langkah 2","langkah 3"],"hedgeNote":"catatan hedge jika relevan","peringatan":"1 kalimat risiko"}]}`;
+
+    const out = await executeSingleGeminiRequest(modelId, 'v1beta', prompt, true);
+    return out;
+  }
+
+  async function runHarCheckPositions(targetPositions) {
+    if (!Array.isArray(targetPositions) || targetPositions.length === 0) {
+      showToast('Belum ada posisi untuk dicek. Sync Binance atau tambah posisi manual dulu!', 'warn');
+      return;
+    }
+
+    const allPos = getAllHcPositions();
+    const hedgeMap = buildHedgeMap(allPos.length ? allPos : targetPositions);
+
+    cancelActiveGeminiRequest();
+    state.analysisCancelled = false;
+    state.isHcAnalyzing = true;
+
+    const btnAll = document.getElementById('btnGaskanCekSemua');
+    if (btnAll) {
+      btnAll.disabled = true;
+      btnAll.innerHTML = '<span class="animate-spin">⏳</span><span>MEMERIKSA...</span>';
+    }
+
+    let elapsedInterval = null;
+    try {
+      const uniqueSyms = Array.from(new Set(targetPositions.map(p => String(p.symbol || '').toUpperCase())));
+      const telEntries = await Promise.all(uniqueSyms.map(sym => ensureHcSymbolTelemetry(sym)));
+      const telBySym = {};
+      uniqueSyms.forEach((sym, i) => { telBySym[sym] = telEntries[i]; });
+
+      // STAGE 1: INSTANT LOCAL QUANT AUDITS
+      const items = targetPositions.map(pos => {
+        const sym = String(pos.symbol || '').toUpperCase();
+        const metrics = telBySym[sym].metrics;
+        const hasOppositeHedge = Boolean(hedgeMap[sym]);
+        const localAudit = Q.generateLocalPositionAudit(pos, metrics, { hasOppositeHedge });
+        return { pos, metrics, hasOppositeHedge, localAudit };
+      });
+
+      const hasApiKey = state.apiKey && state.apiKey.trim().length > 10;
+      const stage1Banner = hasApiKey
+        ? `<div id="aiRefiningBanner" class="p-2.5 rounded-xl bg-hc-cyan/15 border border-hc-cyan/60 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-2">
+            <span class="flex items-center gap-2 font-bold">
+              <span class="w-2 h-2 rounded-full bg-hc-cyan live-dot"></span>
+              <span>Hasil instan ${items.length} posisi • Menyempurnakan dengan Gemini (${Q.escapeHtml(state.geminiModel)})... <span id="hcElapsedSec" class="font-num text-hc-gold">0</span>d</span>
+            </span>
+            <button type="button" onclick="cancelActiveGeminiRequest()" class="px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border text-[11px] font-bold text-white">Batal AI</button>
+          </div>`
+        : `<div class="p-2.5 rounded-xl bg-hc-gold/15 border border-hc-gold/60 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>⚡ Hasil instan <b>Quant Engine 4-TF</b> untuk ${items.length} posisi (isi API Key Gemini untuk analisa AI).</span>
+            <button type="button" onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-hc-gold text-black font-black text-[11px]">Isi API Key</button>
+          </div>`;
+
+      renderHcAuditCards(
+        items.map(it => it.localAudit),
+        stage1Banner,
+        hasApiKey ? 'Local Quant (AI Refining...)' : 'Local Quant 4-TF'
+      );
+      document.getElementById('hcAuditCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      // STAGE 2: FAST GEMINI AI REFINEMENT
+      if (hasApiKey) {
+        const startTime = Date.now();
+        elapsedInterval = setInterval(() => {
+          const el = document.getElementById('hcElapsedSec');
+          if (el) el.textContent = String(Math.floor((Date.now() - startTime) / 1000));
+        }, 1000);
+
+        try {
+          const apiOut = await callGeminiHarCheckBatch(items);
+          if (!state.analysisCancelled) {
+            const rawList = Array.isArray(apiOut.result?.audits) ? apiOut.result.audits : [];
+            const upgraded = items.map((it, idx) => {
+              const matched = rawList.find(r => Number(r.index) === idx + 1) || rawList[idx] || null;
+              return matched ? Q.validatePositionAudit(matched, it.localAudit) : it.localAudit;
+            });
+            renderHcAuditCards(
+              upgraded,
+              `<div class="p-2.5 rounded-xl bg-hc-green/15 border border-hc-green/60 text-[11px] text-emerald-200 font-bold">✓ Disempurnakan oleh ${Q.escapeHtml(apiOut.modelUsed)} dalam ${Math.max(1, Math.round((Date.now() - startTime) / 1000))} detik.</div>`,
+              `${apiOut.modelUsed} + Quant`
+            );
+            showToast(`HarCheck AI (${items.length} posisi) selesai!`, 'success');
+          }
+        } catch (aiErr) {
+          if (!aiErr.cancelled && !state.analysisCancelled) {
+            const b = document.getElementById('aiRefiningBanner');
+            if (b) {
+              b.className = 'p-2.5 rounded-xl bg-hc-red/15 border border-hc-red/70 text-[11px] text-red-200';
+              b.textContent = `⚠️ AI Fallback: ${aiErr.message} — Hasil Kuantitatif Lokal 4-TF tetap valid.`;
+            }
+            const mb = document.getElementById('hcModelBadge');
+            if (mb) mb.textContent = 'Local Quant 4-TF (AI Offline)';
+          }
+        }
+      }
+    } finally {
+      if (elapsedInterval) clearInterval(elapsedInterval);
+      state.isHcAnalyzing = false;
+      state.activeAbortController = null;
+      if (btnAll) {
+        btnAll.disabled = false;
+        btnAll.innerHTML = '<span>⚡</span><span>GASKAN CEK SEMUA</span>';
+      }
+    }
+  }
+
+  function runHarCheckSingle(posId) {
+    const pos = getAllHcPositions().find(p => p.id === posId);
+    if (!pos) {
+      showToast('Posisi tidak ditemukan.', 'warn');
+      return;
+    }
+    runHarCheckPositions([pos]);
+  }
+
+  function runHarCheckAll() {
+    runHarCheckPositions(getAllHcPositions());
+  }
+
+  function checkHcManualDraft() {
+    const d = readHcDraftForm();
+    if (!isFinite(d.entry) || d.entry <= 0) {
+      showToast('Isi Harga Entry terlebih dahulu!', 'warn');
+      document.getElementById('hcEntry')?.focus();
+      return;
+    }
+    runHarCheckPositions([{
+      ...d,
+      id: 'draft_' + Date.now(),
+      markPrice: (state.hcPriceCache[d.symbol] && state.hcPriceCache[d.symbol].markPrice) || d.entry,
+      liqPrice: null,
+      source: 'manual'
+    }]);
+  }
+
+  // =========================================================================
   // 11. EXPOSE HANDLERS & BOOTSTRAP
   // =========================================================================
   Object.assign(window, {
@@ -2389,8 +3203,10 @@ Output HANYA JSON valid (tanpa teks lain):
     openSettingsModal,
     closeSettingsModal,
     toggleApiKeyVisibility,
+    togglePasswordVisibility,
     fetchAndPopulateGeminiModels,
     saveSettings,
+    testBinanceProxy,
     selectCoin,
     removeFuturesCoin,
     toggleInlineAddCoin,
@@ -2408,7 +3224,17 @@ Output HANYA JSON valid (tanpa teks lain):
     updatePositionCalcUI,
     setHistoryStatus,
     deleteHistoryItem,
-    clearAllHistory
+    clearAllHistory,
+    setHcDir,
+    updateHcDraftPreview,
+    saveHcManualPosition,
+    deleteHcManualPosition,
+    syncBinancePositions,
+    runHarCheckSingle,
+    runHarCheckAll,
+    checkHcManualDraft,
+    closeHarCheckAudit,
+    copyHarCheckReport
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -2426,6 +3252,7 @@ Output HANYA JSON valid (tanpa teks lain):
     initPWA();
     updateWibClocks();
     updateHistoryCountBadge();
+    updateHcBadges();
 
     const ntTag = document.getElementById('ntPairTag');
     if (ntTag) ntTag.textContent = state.ntSymbol;
