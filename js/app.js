@@ -139,6 +139,17 @@
     if (Array.isArray(p)) savedHcSynced = p;
   } catch (e) {}
 
+  const MAX_DISKUSI_MESSAGES = 30;
+  let savedDiskusiMessages = [];
+  try {
+    const dm = JSON.parse(safeGetStorage('harcrypt_diskusi_messages', '[]'));
+    if (Array.isArray(dm)) {
+      savedDiskusiMessages = dm
+        .filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string')
+        .slice(-MAX_DISKUSI_MESSAGES);
+    }
+  } catch (e) {}
+
   const state = {
     mode: 'futures',
     futuresSymbol: validInitialFuturesSym,
@@ -159,8 +170,14 @@
     hcSyncedPositions: savedHcSynced,
     hcDraftDir: 'LONG',
     hcLastReportText: '',
+    hcLastAudits: [],
     hcPriceCache: {},
     hcChartsCache: {},
+    diskusiMessages: savedDiskusiMessages,
+    diskusiFocus: 'auto',
+    isDiskusiSending: false,
+    diskusiAbortController: null,
+    diskusiCancelled: false,
     availableModels: [],
     apiSource: 'fapi',
     lastWorkingHost: safeGetStorage('harcrypt_working_host', 'fapi'),
@@ -820,6 +837,12 @@
         await Promise.all([fetchTickerData(sym), refreshNaikTurunData(forceFull)]);
       } else if (state.mode === 'harcheck') {
         await refreshHarCheckPrices();
+      } else if (state.mode === 'diskusi') {
+        await fetchTickerData(sym);
+        if (getAllHcPositions().length > 0) {
+          await refreshHarCheckPrices();
+        }
+        renderDiskusiContextBar();
       } else {
         await fetchTickerData(sym);
       }
@@ -977,13 +1000,14 @@
   }
 
   function switchMode(newMode) {
-    if (!['futures', 'naikturun', 'harcheck', 'history'].includes(newMode)) return;
+    if (!['futures', 'naikturun', 'harcheck', 'diskusi', 'history'].includes(newMode)) return;
     state.mode = newMode;
 
     const views = {
       futures: document.getElementById('viewFutures'),
       naikturun: document.getElementById('viewNaikTurun'),
       harcheck: document.getElementById('viewHarCheck'),
+      diskusi: document.getElementById('viewDiskusi'),
       history: document.getElementById('viewHistory')
     };
     const topPairTickerWrap = document.getElementById('topPairTickerWrap');
@@ -1015,6 +1039,15 @@
       toggleInlineAddCoin(false);
       renderHarCheckList();
       updateHcDraftPreview();
+    } else if (newMode === 'diskusi') {
+      topPairTickerWrap?.classList.add('hidden');
+      addWrap?.classList.add('hidden');
+      sugRow?.classList.add('hidden');
+      futuresMetaBar?.classList.add('hidden');
+      toggleInlineAddCoin(false);
+      renderDiskusiContextBar();
+      renderDiskusiQuickChips();
+      renderDiskusiMessages(true);
     } else {
       topPairTickerWrap?.classList.add('hidden');
       addWrap?.classList.add('hidden');
@@ -1023,11 +1056,12 @@
       renderHistoryView();
     }
 
-    // Update desktop tab styles (4 tabs)
+    // Update desktop tab styles (5 tabs)
     const tabMap = {
       futures: document.getElementById('tabBtnFutures'),
       naikturun: document.getElementById('tabBtnNaikTurun'),
       harcheck: document.getElementById('tabBtnHarCheck'),
+      diskusi: document.getElementById('tabBtnDiskusi'),
       history: document.getElementById('tabBtnHistory')
     };
     Object.entries(tabMap).forEach(([k, btn]) => {
@@ -1035,21 +1069,27 @@
       if (k === newMode) {
         const activeBg = k === 'harcheck'
           ? 'bg-hc-cyan text-black shadow-md shadow-hc-cyan/25'
-          : 'bg-hc-gold text-black shadow-md shadow-hc-gold/25';
+          : k === 'diskusi'
+            ? 'bg-hc-purple text-white shadow-md shadow-hc-purple/25'
+            : 'bg-hc-gold text-black shadow-md shadow-hc-gold/25';
         btn.className = `py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${activeBg}`;
       } else {
         btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border';
       }
     });
 
-    // Update mobile bottom nav styles (4 pure tabs)
-    ['futures', 'naikturun', 'harcheck', 'history'].forEach(k => {
+    // Update mobile bottom nav styles (5 pure tabs)
+    ['futures', 'naikturun', 'harcheck', 'diskusi', 'history'].forEach(k => {
       const mb = document.getElementById(`mnav_${k}`);
       if (!mb) return;
-      const activeCol = k === 'harcheck' ? 'text-hc-cyan' : 'text-hc-gold';
+      const activeCol = k === 'harcheck'
+        ? 'text-hc-cyan'
+        : k === 'diskusi'
+          ? 'text-hc-purple'
+          : 'text-hc-gold';
       mb.className = k === newMode
-        ? `relative flex flex-col items-center justify-center gap-0.5 ${activeCol} font-black text-[10px] py-1`
-        : 'relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1';
+        ? `relative flex flex-col items-center justify-center gap-0.5 ${activeCol} font-black text-[9.5px] py-1`
+        : 'relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[9.5px] py-1';
     });
 
     if (newMode === 'futures' || newMode === 'naikturun') {
@@ -1433,6 +1473,7 @@
     safeSetStorage('harcrypt_proxy_pin', state.proxyPin);
 
     closeSettingsModal();
+    renderDiskusiContextBar();
     showToast('Pengaturan API & Proxy berhasil disimpan!', 'success');
   }
 
@@ -1749,6 +1790,7 @@ Output HANYA JSON valid (tanpa teks lain):
 
     state.activeSignal = d;
     state.lastGeneratedSignalText = buildPlainTextMastercall(d, confNum, tier);
+    if (state.mode === 'diskusi') renderDiskusiContextBar();
 
     if (modelBadge) modelBadge.textContent = options.modelLabel || (d.source === 'ai' ? 'Gemini AI + Quant' : 'Local Quant 4-TF');
     if (payloadBadge && options.payloadLabel) payloadBadge.textContent = options.payloadLabel;
@@ -1802,9 +1844,14 @@ Output HANYA JSON valid (tanpa teks lain):
             <div><span class="text-hc-sub">SL:</span> <b class="text-hc-cyan">ATR DINAMIS</b></div>
             <div><span class="text-hc-sub">Chart:</span> <b class="text-hc-green">OVERLAY ON</b></div>
           </div>
-          <button type="button" onclick="copyMastercallSignal()" class="w-full py-1.5 px-3 rounded-lg bg-hc-elevated hover:bg-hc-border border border-hc-border text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition active:scale-95">
-            <span>📋</span><span>Copy Signal</span>
-          </button>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="copyMastercallSignal()" class="w-full py-1.5 px-2 rounded-lg bg-hc-elevated hover:bg-hc-border border border-hc-border text-[11px] font-extrabold text-white flex items-center justify-center gap-1 transition active:scale-95">
+              <span>📋</span><span>Copy</span>
+            </button>
+            <button type="button" onclick="openDiskusiWithContext('futures')" class="w-full py-1.5 px-2 rounded-lg bg-hc-purple/20 hover:bg-hc-purple/35 border border-hc-purple/60 text-[11px] font-black text-hc-purple hover:text-white flex items-center justify-center gap-1 transition active:scale-95">
+              <span>💬</span><span>Tanya AI</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -2937,7 +2984,8 @@ Output HANYA JSON valid (tanpa teks lain):
     card.classList.remove('hidden');
 
     const esc = Q.escapeHtml;
-    state.hcLastReportText = audits.map(a => [
+    state.hcLastAudits = Array.isArray(audits) ? audits : [];
+    state.hcLastReportText = state.hcLastAudits.map(a => [
       `🛡️ HARCHECK — ${a.symbol} (${a.dir} ${a.lev}x @ ${Q.formatPrice(a.entry)})`,
       `Mark: ${Q.formatPrice(a.markPrice)} | Floating: ${a.flt.rawPct >= 0 ? '+' : ''}${a.flt.rawPct.toFixed(2)}%${a.flt.pnlUsdt !== null ? ` (${a.flt.pnlUsdt >= 0 ? '+' : ''}$${a.flt.pnlUsdt.toFixed(2)})` : ''}`,
       `VONIS: ${a.verdict} (Skor: ${a.healthScore}% | Tren 4-TF: ${a.trendStatus})`,
@@ -3204,6 +3252,550 @@ Output HANYA JSON valid:
   }
 
   // =========================================================================
+  // 10B. DISKUSI AI (CONTEXT-AWARE Q&A CHAT)
+  // =========================================================================
+  const DISKUSI_CHIPS_FUTURES = [
+    'Kenapa entry di harga itu, bukan harga sekarang?',
+    'Aman masuk Market sekarang atau wajib tunggu Limit?',
+    'Apa risiko terbesar & kapan sinyal ini dianggap batal?',
+    'Posisi floating / hedge-ku sekarang sebaiknya diapakan?'
+  ];
+
+  const DISKUSI_CHIPS_HARCHECK = [
+    'Posisi floating profit-ku tahan dulu atau amankan TP sekarang?',
+    'Posisi floating minus / hedge-ku kapan waktu tepat buka tameng?',
+    'Kenapa vonis HarCheck tadi seperti itu? Jelaskan dari 4-TF.',
+    'Kalau harga lanjut lawan arah, level krusialnya di mana?'
+  ];
+
+  let activeDiskusiChips = DISKUSI_CHIPS_FUTURES;
+
+  function saveDiskusiMessages() {
+    state.diskusiMessages = state.diskusiMessages.slice(-MAX_DISKUSI_MESSAGES);
+    safeSetStorage('harcrypt_diskusi_messages', JSON.stringify(state.diskusiMessages));
+  }
+
+  function formatDiskusiMessageHtml(rawText) {
+    const escaped = Q.escapeHtml(String(rawText || ''));
+    const formatInline = (line) => line
+      .replace(/`([^`\n]+)`/g, '<code class="px-1 py-0.5 rounded bg-hc-card border border-hc-border font-num text-[11px] text-hc-gold">$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-white font-extrabold">$1</strong>');
+
+    const lines = escaped.split(/\r?\n/);
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = lines[i].trim();
+      if (!trimmed) {
+        out.push('<div class="h-1.5"></div>');
+        continue;
+      }
+      const bulletMatch = trimmed.match(/^(?:[-*•])\s+(.*)$/);
+      if (bulletMatch) {
+        out.push(
+          `<div class="flex gap-1.5 items-start leading-relaxed"><span class="text-hc-purple font-black shrink-0">•</span><span class="flex-1">${formatInline(bulletMatch[1])}</span></div>`
+        );
+        continue;
+      }
+      const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+      if (numMatch) {
+        out.push(
+          `<div class="flex gap-1.5 items-start leading-relaxed"><span class="font-num text-hc-gold font-bold shrink-0">${numMatch[1]}</span><span class="flex-1">${formatInline(numMatch[2])}</span></div>`
+        );
+        continue;
+      }
+      out.push(`<div class="leading-relaxed">${formatInline(trimmed)}</div>`);
+    }
+    return out.join('');
+  }
+
+  function hasValidGeminiApiKey() {
+    return Boolean(state.apiKey && state.apiKey.trim().length > 10);
+  }
+
+  function getDiskusiLatestSignal() {
+    if (state.activeSignal && state.activeSignal.levels) {
+      return { sourceType: 'active', data: state.activeSignal };
+    }
+    if (Array.isArray(state.signalHistory) && state.signalHistory.length > 0) {
+      return { sourceType: 'history', data: state.signalHistory[0] };
+    }
+    return null;
+  }
+
+  function renderDiskusiContextBar() {
+    const badge = document.getElementById('diskusiModelBadge');
+    const warn = document.getElementById('diskusiApiWarn');
+    const bar = document.getElementById('diskusiContextBar');
+
+    const hasKey = hasValidGeminiApiKey();
+    if (badge) {
+      if (hasKey) {
+        badge.textContent = `🤖 ${state.geminiModel}`;
+        badge.className = 'text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-elevated hover:bg-hc-border px-2.5 py-1.5 rounded-lg border border-hc-border transition truncate max-w-[175px]';
+      } else {
+        badge.textContent = '⚠️ API Key Kosong';
+        badge.className = 'text-[10px] sm:text-[11px] font-bold text-amber-200 bg-hc-gold/20 hover:bg-hc-gold/30 px-2.5 py-1.5 rounded-lg border border-hc-gold/60 transition truncate max-w-[175px]';
+      }
+    }
+    if (warn) {
+      warn.classList.toggle('hidden', hasKey);
+    }
+
+    if (!bar) return;
+    const esc = Q.escapeHtml;
+    const pills = [];
+
+    const livePrice = state.ticker.lastPrice || state.ticker.markPrice || 0;
+    const priceTxt = livePrice > 0 ? `$${Q.formatPrice(livePrice)}` : 'Memuat...';
+    const has4Tf = state.chartsSymbol === state.futuresSymbol && SCALPER_TFS.every(tf => state.chartsData[tf]?.candles?.length);
+    pills.push(
+      `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-bg border border-hc-border text-slate-200 font-num font-bold">📈 ${esc(state.futuresSymbol)} ${esc(priceTxt)}${has4Tf ? ' <span class="text-hc-green">• 4-TF</span>' : ''}</span>`
+    );
+
+    const latestSig = getDiskusiLatestSignal();
+    if (latestSig) {
+      const s = latestSig.data;
+      const entryNum = latestSig.sourceType === 'active' ? s.levels.entry : s.entry;
+      const isLong = String(s.direction || '').toUpperCase() === 'LONG';
+      const tone = isLong ? 'text-hc-green border-hc-green/40 bg-hc-green/10' : 'text-hc-red border-hc-red/40 bg-hc-red/10';
+      const ageLabel = latestSig.sourceType === 'history' && s.timestamp
+        ? ` • ${formatWibTime(s.timestamp, false)}`
+        : '';
+      pills.push(
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-num font-bold ${tone}">⚡ MC: ${esc(s.pair)} ${esc(s.direction)} @ ${Q.formatPrice(entryNum)}${esc(ageLabel)}</span>`
+      );
+    } else {
+      pills.push(
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-bg border border-hc-border text-slate-400 font-bold">⚡ MC: Belum ada</span>`
+      );
+    }
+
+    const hcPos = getAllHcPositions();
+    const hedgeMap = buildHedgeMap(hcPos);
+    const hasAnyHedge = Object.values(hedgeMap).some(Boolean);
+    const auditReady = Boolean(state.hcLastReportText);
+    if (hcPos.length > 0 || auditReady) {
+      pills.push(
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-cyan/10 border border-hc-cyan/40 text-hc-cyan font-bold">🛡️ HarCheck: ${hcPos.length} Posisi${hasAnyHedge ? ' • Hedge' : ''}${auditReady ? ' • Audit Siap' : ''}</span>`
+      );
+    } else {
+      pills.push(
+        `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-bg border border-hc-border text-slate-400 font-bold">🛡️ HarCheck: 0 Posisi</span>`
+      );
+    }
+
+    if (state.diskusiFocus === 'futures') {
+      pills.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-purple/20 border border-hc-purple/60 text-purple-200 font-black">🎯 Fokus: Master Call</span>`);
+    } else if (state.diskusiFocus === 'harcheck') {
+      pills.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-hc-purple/20 border border-hc-purple/60 text-purple-200 font-black">🎯 Fokus: HarCheck</span>`);
+    }
+
+    bar.innerHTML = pills.join('');
+  }
+
+  function renderDiskusiQuickChips() {
+    const wrap = document.getElementById('diskusiQuickChips');
+    if (!wrap) return;
+    activeDiskusiChips = state.diskusiFocus === 'harcheck'
+      ? DISKUSI_CHIPS_HARCHECK
+      : DISKUSI_CHIPS_FUTURES;
+    wrap.innerHTML = activeDiskusiChips.map((q, idx) =>
+      `<button type="button" onclick="askQuickDiskusi(${idx})" class="shrink-0 px-3 py-1.5 rounded-full bg-hc-card hover:bg-hc-purple/20 border border-hc-border hover:border-hc-purple/60 text-[11px] font-bold text-slate-200 hover:text-white transition active:scale-95 whitespace-nowrap">${Q.escapeHtml(q)}</button>`
+    ).join('');
+  }
+
+  function renderDiskusiComposerState() {
+    const sendBtn = document.getElementById('btnSendDiskusi');
+    const cancelBtn = document.getElementById('btnCancelDiskusi');
+    if (sendBtn) {
+      sendBtn.disabled = state.isDiskusiSending;
+      sendBtn.classList.toggle('hidden', state.isDiskusiSending);
+    }
+    if (cancelBtn) {
+      cancelBtn.classList.toggle('hidden', !state.isDiskusiSending);
+    }
+  }
+
+  function renderDiskusiMessages(scrollToBottom = false) {
+    const box = document.getElementById('diskusiMessages');
+    if (!box) return;
+    renderDiskusiComposerState();
+
+    const esc = Q.escapeHtml;
+    const htmlParts = [];
+
+    if (state.diskusiMessages.length === 0 && !state.isDiskusiSending) {
+      htmlParts.push(`
+        <div class="py-6 px-3 text-center space-y-2.5">
+          <div class="text-2xl">💬</div>
+          <div class="text-sm font-black text-white">Siap Diskusi Sinyal &amp; Posisi Kamu!</div>
+          <p class="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
+            Setiap pertanyaan otomatis membawa konteks live: <b class="text-hc-gold">Master Call terbaru</b>, <b class="text-hc-cyan">posisi &amp; audit HarCheck</b>, serta <b class="text-white">harga &amp; indikator 4-TF</b>.
+          </p>
+          <div class="text-[11px] text-slate-400 italic max-w-md mx-auto">
+            Contoh: &ldquo;Tadi mastercall ETH entry di harga segitu padahal harga sekarang beda, itu bener nggak sih?&rdquo;
+          </div>
+        </div>
+      `);
+    } else {
+      state.diskusiMessages.forEach(m => {
+        const tsTxt = m.ts ? formatWibTime(m.ts, false) : '';
+        if (m.role === 'user') {
+          htmlParts.push(`
+            <div class="flex justify-end">
+              <div class="max-w-[88%] sm:max-w-[78%] px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-hc-purple/25 border border-hc-purple/60 text-xs sm:text-[13px] text-white space-y-1">
+                <div class="leading-relaxed whitespace-pre-wrap break-words">${esc(m.text)}</div>
+                ${tsTxt ? `<div class="text-[9px] text-purple-200/75 text-right font-num">${esc(tsTxt)}</div>` : ''}
+              </div>
+            </div>
+          `);
+        } else {
+          const isErr = Boolean(m.isError);
+          const bubbleCls = isErr
+            ? 'bg-hc-red/15 border border-hc-red/60 text-red-100'
+            : 'bg-hc-bg border border-hc-border text-slate-100';
+          htmlParts.push(`
+            <div class="flex justify-start">
+              <div class="max-w-[92%] sm:max-w-[82%] px-3.5 py-2.5 rounded-2xl rounded-bl-sm ${bubbleCls} text-xs sm:text-[13px] space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-[10px] pb-1 border-b border-hc-border/60">
+                  <span class="font-black ${isErr ? 'text-hc-red' : 'text-hc-purple'}">${isErr ? '⚠️ Gagal Memproses' : '🤖 Asisten HarCript'}</span>
+                  <span class="font-num text-slate-400 truncate">${esc(m.model || '')}${tsTxt ? ` • ${esc(tsTxt)}` : ''}</span>
+                </div>
+                <div class="space-y-1 break-words">${isErr ? esc(m.text) : formatDiskusiMessageHtml(m.text)}</div>
+              </div>
+            </div>
+          `);
+        }
+      });
+    }
+
+    if (state.isDiskusiSending) {
+      htmlParts.push(`
+        <div class="flex justify-start">
+          <div class="px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-hc-bg border border-hc-purple/50 text-xs text-purple-100 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-hc-purple live-dot shrink-0"></span>
+            <span>Gemini (<b class="font-num">${esc(state.geminiModel)}</b>) sedang menganalisa konteks live...</span>
+          </div>
+        </div>
+      `);
+    }
+
+    box.innerHTML = htmlParts.join('');
+    if (scrollToBottom) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  function buildDiskusiSystemContext() {
+    const lines = [
+      `Kamu adalah Asisten Trading Binance Futures pribadi di dalam aplikasi HarCript v3.2.`,
+      `Waktu sekarang: ${formatWibDateTime(Date.now())}`,
+      `Fokus diskusi saat ini: ${state.diskusiFocus === 'harcheck' ? 'Audit Posisi & Hedge (HarCheck)' : state.diskusiFocus === 'futures' ? 'Master Call Futures' : 'Otomatis (Master Call + HarCheck)'}.`,
+      ``,
+      `ATURAN JAWABAN:`,
+      `- Jawab dalam Bahasa Indonesia yang santai, tegas, jelas, dan langsung ke inti.`,
+      `- WAJIB gunakan angka eksak dari konteks live di bawah ini. Jangan mengarang harga atau indikator di luar data.`,
+      `- Jika user bertanya kenapa harga Entry berbeda dari harga pasar sekarang, jelaskan konsep limit/pullback dekat EMA7/25 atau area struktur + buffer ATR vs risiko kejar harga (FOMO).`,
+      `- Untuk posisi floating profit/minus atau Hedge, jelaskan level krusial, momentum 4-TF, skenario invalidasi, dan cara kelola TP/SL/tameng secara realistis dan disiplin.`,
+      `- Jangan mendorong FOMO, over-leverage, atau trading tanpa rencana risiko.`,
+      `- Gunakan poin ringkas (maksimal ~4-8 baris kecuali user minta detail panjang).`,
+      ``,
+      `=== DATA PASAR FUTURES AKTIF ===`,
+      `Pair Aktif: ${state.futuresSymbol}`
+    ];
+
+    const lastP = state.ticker.lastPrice || 0;
+    const markP = state.ticker.markPrice || lastP;
+    if (lastP > 0) {
+      lines.push(`Last Price: ${Q.formatPrice(lastP)} | Mark Price: ${Q.formatPrice(markP)} | 24h: ${(state.ticker.priceChangePercent || 0).toFixed(2)}% | High: ${Q.formatPrice(state.ticker.highPrice || 0)} | Low: ${Q.formatPrice(state.ticker.lowPrice || 0)}`);
+    } else {
+      lines.push(`Harga live ticker belum selesai dimuat.`);
+    }
+    if (state.futuresMeta.fundingRate !== null) {
+      lines.push(`Funding Rate: ${(state.futuresMeta.fundingRate * 100).toFixed(4)}% | Open Interest: ${state.futuresMeta.openInterest !== null ? Q.formatCompactNumber(state.futuresMeta.openInterest) : 'N/A'}`);
+    }
+
+    if (state.chartsSymbol === state.futuresSymbol && SCALPER_TFS.every(tf => state.chartsData[tf]?.candles?.length)) {
+      try {
+        const metrics = Q.collectTelemetryMetrics(state.futuresSymbol, state.ticker, state.chartsData, state.futuresMeta);
+        const snap = Q.buildTechnicalSnapshotSummary(metrics);
+        lines.push(``, `=== RINGKASAN TEKNIKAL 4-TF (${state.futuresSymbol}) ===`, snap);
+      } catch (e) {}
+    }
+
+    lines.push(``, `=== MASTER CALL TERBARU ===`);
+    if (state.activeSignal && state.activeSignal.levels && state.lastGeneratedSignalText) {
+      lines.push(state.lastGeneratedSignalText);
+      const refPrice = (state.activeSignal.pair === state.futuresSymbol && lastP > 0)
+        ? lastP
+        : ((state.hcPriceCache[state.activeSignal.pair] && state.hcPriceCache[state.activeSignal.pair].lastPrice) || 0);
+      if (refPrice > 0) {
+        const lv = state.activeSignal.levels;
+        const gapPct = (lvl) => `${(((lvl - refPrice) / refPrice) * 100).toFixed(2)}%`;
+        lines.push(`Perbandingan Harga Sekarang (${Q.formatPrice(refPrice)}) vs Level MC: Entry ${gapPct(lv.entry)} | SL ${gapPct(lv.sl)} | TP1 ${gapPct(lv.tp1)} | TPF ${gapPct(lv.tpFinal)}`);
+      }
+    } else if (Array.isArray(state.signalHistory) && state.signalHistory.length > 0) {
+      lines.push(`(Belum ada Master Call aktif di layar saat ini; berikut 3 riwayat terakhir)`);
+      state.signalHistory.slice(0, 3).forEach((h, i) => {
+        lines.push(`${i + 1}. ${h.pair} ${h.direction} (${h.confidence}%) [${h.status}] @ ${formatWibDateTime(h.timestamp)} | Entry ${Q.formatPrice(h.entry)} | SL ${Q.formatPrice(h.sl)} | TP1 ${Q.formatPrice(h.tp1)} | TPF ${Q.formatPrice(h.tpFinal)} | R:R 1:${Number(h.rrFinal || 0).toFixed(2)}`);
+      });
+    } else {
+      lines.push(`Belum ada hasil Master Call yang tersimpan.`);
+    }
+
+    lines.push(``, `=== POSISI HARCHECK (FLOATING / HEDGE) ===`);
+    const hcPos = getAllHcPositions();
+    if (hcPos.length > 0) {
+      const hedgeMap = buildHedgeMap(hcPos);
+      hcPos.forEach((p, idx) => {
+        const cached = state.hcPriceCache[p.symbol];
+        const liveMark = (cached && (cached.markPrice || cached.lastPrice)) || p.markPrice || p.entry;
+        const flt = Q.calcFloatingPositionMetrics(p, liveMark);
+        const pnlStr = flt.pnlUsdt !== null ? ` (${flt.pnlUsdt >= 0 ? '+' : ''}$${flt.pnlUsdt.toFixed(2)})` : '';
+        lines.push(
+          `${idx + 1}. [${p.source === 'binance' ? 'BINANCE' : 'MANUAL'}] ${p.symbol} ${p.dir} ${p.lev}x | Entry ${Q.formatPrice(p.entry)} | Mark ${Q.formatPrice(liveMark)} | Size ${p.size || 0} | Float ${flt.rawPct >= 0 ? '+' : ''}${flt.rawPct.toFixed(2)}%${pnlStr} | Hedge: ${hedgeMap[p.symbol] ? 'YA' : 'TIDAK'}${p.tp ? ` | TP ${Q.formatPrice(p.tp)}` : ''}${p.sl ? ` | SL ${Q.formatPrice(p.sl)}` : ''}${p.note ? ` | Catatan: ${p.note}` : ''}`
+        );
+      });
+    } else {
+      lines.push(`Tidak ada posisi terbuka/tersimpan di HarCheck.`);
+    }
+
+    if (state.hcLastReportText) {
+      lines.push(``, `=== LAPORAN AUDIT HARCHECK TERAKHIR ===`, state.hcLastReportText.slice(0, 3500));
+    }
+
+    return lines.join('\n');
+  }
+
+  function buildGeminiChatContents(historyMessages) {
+    const valid = historyMessages
+      .filter(m => m && (m.role === 'user' || m.role === 'model') && !m.isError && String(m.text || '').trim())
+      .slice(-12);
+
+    const normalized = [];
+    valid.forEach(m => {
+      const role = m.role === 'model' ? 'model' : 'user';
+      const txt = String(m.text || '').trim();
+      if (normalized.length > 0 && normalized[normalized.length - 1].role === role) {
+        normalized[normalized.length - 1].parts[0].text += `\n\n${txt}`;
+      } else {
+        normalized.push({ role, parts: [{ text: txt }] });
+      }
+    });
+
+    while (normalized.length > 0 && normalized[0].role !== 'user') {
+      normalized.shift();
+    }
+    return normalized;
+  }
+
+  async function executeGeminiChatRequest(historyMessages, systemInstruction, modelId, useThinking = true) {
+    if (state.diskusiCancelled) {
+      const err = new Error('Permintaan dibatalkan.');
+      err.cancelled = true;
+      throw err;
+    }
+
+    const contents = buildGeminiChatContents(historyMessages);
+    if (contents.length === 0) {
+      throw new Error('Pertanyaan kosong.');
+    }
+
+    const controller = new AbortController();
+    state.diskusiAbortController = controller;
+    let timedOut = false;
+
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      try { controller.abort(); } catch (e) {}
+    }, 25000);
+
+    const genConfig = {
+      temperature: 0.35,
+      maxOutputTokens: 1536
+    };
+    const tc = useThinking ? getThinkingConfigForModel(modelId) : null;
+    if (tc) genConfig.thinkingConfig = tc;
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: genConfig
+        })
+      });
+      clearTimeout(timeoutId);
+      state.diskusiAbortController = null;
+
+      if (!response.ok) {
+        let errMsg = `HTTP ${response.status}`;
+        try {
+          const errJson = await response.json();
+          if (errJson?.error?.message) errMsg = `${response.status}: ${errJson.error.message}`;
+        } catch (e) {}
+
+        if (response.status === 400 && useThinking && (errMsg.includes('thinking') || errMsg.includes('Unknown name'))) {
+          return await executeGeminiChatRequest(historyMessages, systemInstruction, modelId, false);
+        }
+        const err = new Error(errMsg);
+        err.status = response.status;
+        throw err;
+      }
+
+      const json = await response.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const replyText = parts.map(p => p.text || '').join('\n').trim();
+      if (!replyText) throw new Error('Respons Gemini kosong.');
+      return { text: replyText, modelUsed: modelId };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      state.diskusiAbortController = null;
+      if (state.diskusiCancelled) {
+        const cancelErr = new Error('Permintaan dibatalkan.');
+        cancelErr.cancelled = true;
+        throw cancelErr;
+      }
+      if (timedOut) {
+        const tErr = new Error('Timeout 25 detik — coba kirim ulang pertanyaan singkat.');
+        tErr.status = 408;
+        throw tErr;
+      }
+      throw err;
+    }
+  }
+
+  async function callGeminiDiskusiAPI(historyMessages, systemInstruction) {
+    state.geminiModel = normalizeGeminiModel(state.geminiModel);
+    const initialModelId = state.geminiModel;
+    try {
+      return await executeGeminiChatRequest(historyMessages, systemInstruction, initialModelId, true);
+    } catch (firstErr) {
+      if (firstErr.cancelled || state.diskusiCancelled) throw firstErr;
+      const isRetryable = firstErr.status === 404 || firstErr.status === 429;
+      if (!isRetryable) throw firstErr;
+
+      const fallbackModel = initialModelId === 'gemini-2.5-flash'
+        ? 'gemini-2.5-flash-lite'
+        : 'gemini-2.5-flash';
+      const out = await executeGeminiChatRequest(historyMessages, systemInstruction, fallbackModel, true);
+      state.geminiModel = out.modelUsed;
+      safeSetStorage('harcrypt_gemini_model', out.modelUsed);
+      renderDiskusiContextBar();
+      showToast(`Auto-fallback Diskusi ke ${out.modelUsed}`, 'info');
+      return out;
+    }
+  }
+
+  async function sendDiskusiMessage(prefillText) {
+    if (state.isDiskusiSending) return;
+    const inp = document.getElementById('diskusiInput');
+    const text = String(prefillText !== undefined ? prefillText : (inp ? inp.value : '')).trim();
+    if (!text) {
+      showToast('Ketik pertanyaan dulu ya!', 'warn');
+      inp?.focus();
+      return;
+    }
+
+    if (!hasValidGeminiApiKey()) {
+      showToast('Isi Gemini API Key dulu di Pengaturan API untuk memakai fitur Diskusi.', 'warn', 4000);
+      renderDiskusiContextBar();
+      openSettingsModal();
+      return;
+    }
+
+    state.diskusiMessages.push({
+      role: 'user',
+      text,
+      ts: Date.now()
+    });
+    if (inp && prefillText === undefined) inp.value = '';
+    saveDiskusiMessages();
+
+    state.diskusiCancelled = false;
+    state.isDiskusiSending = true;
+    renderDiskusiMessages(true);
+
+    try {
+      const systemCtx = buildDiskusiSystemContext();
+      const out = await callGeminiDiskusiAPI(state.diskusiMessages, systemCtx);
+      if (!state.diskusiCancelled) {
+        state.diskusiMessages.push({
+          role: 'model',
+          text: out.text,
+          model: out.modelUsed,
+          ts: Date.now()
+        });
+        saveDiskusiMessages();
+      }
+    } catch (err) {
+      if (!err.cancelled && !state.diskusiCancelled) {
+        state.diskusiMessages.push({
+          role: 'model',
+          text: `Maaf, gagal menghubungi Gemini: ${err.message}`,
+          model: state.geminiModel,
+          isError: true,
+          ts: Date.now()
+        });
+        saveDiskusiMessages();
+        showToast(`Diskusi gagal: ${err.message}`, 'error');
+      }
+    } finally {
+      state.isDiskusiSending = false;
+      state.diskusiAbortController = null;
+      renderDiskusiMessages(true);
+    }
+  }
+
+  function askQuickDiskusi(idx) {
+    const q = activeDiskusiChips[idx];
+    if (!q) return;
+    sendDiskusiMessage(q);
+  }
+
+  function handleDiskusiInputKeydown(event) {
+    if (event.key === 'Enter' && !event.shiftKey && window.innerWidth >= 768) {
+      event.preventDefault();
+      sendDiskusiMessage();
+    }
+  }
+
+  function cancelDiskusiRequest() {
+    state.diskusiCancelled = true;
+    if (state.diskusiAbortController) {
+      try { state.diskusiAbortController.abort(); } catch (e) {}
+      state.diskusiAbortController = null;
+    }
+    state.isDiskusiSending = false;
+    renderDiskusiMessages(false);
+    showToast('Pertanyaan Diskusi dibatalkan.', 'info');
+  }
+
+  function clearDiskusiChat() {
+    if (state.isDiskusiSending) cancelDiskusiRequest();
+    state.diskusiMessages = [];
+    saveDiskusiMessages();
+    renderDiskusiContextBar();
+    renderDiskusiQuickChips();
+    renderDiskusiMessages(false);
+    showToast('Obrolan Diskusi direset.', 'info');
+  }
+
+  function openDiskusiWithContext(source = 'auto') {
+    state.diskusiFocus = (source === 'futures' || source === 'harcheck') ? source : 'auto';
+    switchMode('diskusi');
+    if (window.innerWidth >= 768) {
+      setTimeout(() => document.getElementById('diskusiInput')?.focus(), 120);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  // =========================================================================
   // 11. EXPOSE HANDLERS & BOOTSTRAP
   // =========================================================================
   Object.assign(window, {
@@ -3242,7 +3834,13 @@ Output HANYA JSON valid:
     runHarCheckAll,
     checkHcManualDraft,
     closeHarCheckAudit,
-    copyHarCheckReport
+    copyHarCheckReport,
+    openDiskusiWithContext,
+    sendDiskusiMessage,
+    askQuickDiskusi,
+    handleDiskusiInputKeydown,
+    cancelDiskusiRequest,
+    clearDiskusiChat
   });
 
   document.addEventListener('visibilitychange', () => {

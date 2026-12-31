@@ -210,8 +210,8 @@
       <button type="button" onclick="quickAddPair('LINKUSDT')" class="px-2 py-0.5 rounded bg-hc-card hover:bg-hc-elevated border border-hc-border text-[11px] font-num font-bold text-slate-200">+ LINK</button>
     </div>
 
-    <!-- Desktop Primary Mode Tabs (4 Pure Tabs) -->
-    <div class="hidden md:grid grid-cols-4 gap-2 pt-1">
+    <!-- Desktop Primary Mode Tabs (5 Pure Tabs) -->
+    <div class="hidden md:grid grid-cols-5 gap-2 pt-1">
       <button id="tabBtnFutures" type="button" onclick="switchMode('futures')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 bg-hc-gold text-black shadow-md shadow-hc-gold/25">
         <span>📈</span><span>Futures</span>
       </button>
@@ -221,6 +221,9 @@
       <button id="tabBtnHarCheck" type="button" onclick="switchMode('harcheck')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
         <span>🛡️</span><span>HarCheck</span>
         <span id="hcBadgeDesktop" class="hidden px-1.5 py-0.5 rounded-full bg-hc-cyan text-black text-[10px] font-black leading-none">0</span>
+      </button>
+      <button id="tabBtnDiskusi" type="button" onclick="switchMode('diskusi')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
+        <span>💬</span><span>Diskusi</span>
       </button>
       <button id="tabBtnHistory" type="button" onclick="switchMode('history')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 bg-hc-card text-slate-300 hover:text-white border border-hc-border">
         <span>🗂️</span><span>Riwayat</span>
@@ -266,8 +269,9 @@
             <span class="px-2.5 py-0.5 rounded bg-hc-gold text-black text-[10px] sm:text-[11px] font-black tracking-wide">MUAK ULTIMATE PRO</span>
             <span id="aiModelUsedBadge" class="text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-elevated px-2 py-0.5 rounded border border-hc-border">Local Quant Engine</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2">
             <span id="aiPayloadBadge" class="text-[10px] sm:text-[11px] font-num font-bold text-hc-cyan bg-hc-cyan/15 px-2 py-0.5 rounded border border-hc-cyan/40">4-TF Telemetry</span>
+            <button type="button" onclick="openDiskusiWithContext('futures')" class="text-[11px] font-black text-hc-purple hover:text-white px-2.5 py-1 rounded-lg bg-hc-purple/15 hover:bg-hc-purple/30 border border-hc-purple/50 transition">💬 Tanya</button>
             <button type="button" onclick="closeAnalysisPanel()" class="text-[11px] font-bold text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border">Tutup</button>
           </div>
         </div>
@@ -393,6 +397,7 @@
             <span id="hcModelBadge" class="text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-elevated px-2 py-0.5 rounded border border-hc-border">Local Quant 4-TF</span>
           </div>
           <div class="flex items-center gap-1.5">
+            <button type="button" onclick="openDiskusiWithContext('harcheck')" class="text-[11px] font-black text-hc-purple hover:text-white px-2.5 py-1 rounded-lg bg-hc-purple/15 hover:bg-hc-purple/30 border border-hc-purple/50 transition">💬 Tanya</button>
             <button type="button" onclick="copyHarCheckReport()" class="text-[11px] font-bold text-hc-cyan hover:text-white px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border">📋 Copy</button>
             <button type="button" onclick="closeHarCheckAudit()" class="text-[11px] font-bold text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border">Tutup</button>
           </div>
@@ -467,7 +472,64 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- MODE 4: RIWAYAT SINYAL & AUTO-AUDIT WINRATE                           -->
+    <!-- MODE 4: DISKUSI AI (CONTEXT-AWARE Q&A CHAT)                           -->
+    <!-- ===================================================================== -->
+    <section id="viewDiskusi" class="hidden space-y-3">
+      <!-- Header & Live Context Card -->
+      <div class="bg-hc-card border border-hc-border rounded-2xl p-3.5 space-y-2.5 shadow-md">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-black text-white flex items-center gap-1.5">
+              <span>💬 Diskusi AI — Konsultasi Sinyal &amp; Posisi</span>
+            </h2>
+            <p class="text-[11px] text-slate-300 mt-0.5 leading-snug">
+              Otomatis membaca hasil Master Call terbaru, audit HarCheck, posisi floating/hedge, dan harga live 4-TF.
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="diskusiModelBadge" type="button" onclick="openSettingsModal()" class="text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-elevated hover:bg-hc-border px-2.5 py-1.5 rounded-lg border border-hc-border transition truncate max-w-[175px]">
+              🤖 gemini-2.5-flash
+            </button>
+            <button type="button" onclick="clearDiskusiChat()" class="text-[11px] font-black text-slate-200 hover:text-white bg-hc-elevated hover:bg-hc-red/25 border border-hc-border hover:border-hc-red/60 px-2.5 py-1.5 rounded-lg transition active:scale-95 shrink-0">
+              🗑️ Chat Baru
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Attached Context Pills -->
+        <div id="diskusiContextBar" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-hc-border/70 text-[11px]"></div>
+
+        <!-- Missing API Key Banner -->
+        <div id="diskusiApiWarn" class="hidden p-2.5 rounded-xl bg-hc-gold/15 border border-hc-gold/60 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <span>⚠️ Isi <b>Gemini API Key</b> dulu di Pengaturan API agar bisa ngobrol dengan asisten Diskusi AI.</span>
+          <button type="button" onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-hc-gold text-black font-black text-[11px] shrink-0">⚙️ Isi API Key</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Chat Messages Container -->
+      <div id="diskusiMessages" class="bg-hc-card border border-hc-border rounded-2xl p-3 sm:p-4 space-y-3 min-h-[290px] max-h-[52vh] overflow-y-auto shadow-inner"></div>
+
+      <!-- Quick Question Chips Strip -->
+      <div id="diskusiQuickChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+
+      <!-- Input Composer Card -->
+      <div class="bg-hc-card border border-hc-border rounded-2xl p-2.5 shadow-md space-y-2">
+        <div class="flex items-end gap-2">
+          <textarea id="diskusiInput" rows="2" placeholder="Tanya apa saja soal Master Call, entry limit vs market, SL/TP, atau posisi floating/hedge..." onkeydown="handleDiskusiInputKeydown(event)" class="flex-1 resize-none px-3 py-2 rounded-xl bg-hc-bg border border-hc-border text-xs sm:text-[13px] text-white placeholder-slate-400 focus:outline-none focus:border-hc-purple"></textarea>
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <button id="btnSendDiskusi" type="button" onclick="sendDiskusiMessage()" class="bg-hc-purple hover:brightness-110 text-white font-black text-xs px-3.5 py-2.5 rounded-xl transition active:scale-95 shrink-0 shadow-md shadow-hc-purple/25">
+              🚀 Kirim
+            </button>
+            <button id="btnCancelDiskusi" type="button" onclick="cancelDiskusiRequest()" class="hidden bg-hc-red/20 hover:bg-hc-red/30 border border-hc-red text-hc-red font-black text-xs px-3 py-2.5 rounded-xl transition shrink-0">
+              ⏹ Batal
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODE 5: RIWAYAT SINYAL & AUTO-AUDIT WINRATE                           -->
     <!-- ===================================================================== -->
     <section id="viewHistory" class="hidden space-y-4">
       <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 shadow-md">
@@ -478,26 +540,30 @@
     </section>
   </main>
 
-  <!-- Fixed Mobile Bottom Navigation Bar (4 Pure Tabs) -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-hc-bg/95 backdrop-blur-md border-t border-hc-border safe-pb px-2 pt-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.45)]">
-    <div class="grid grid-cols-4 items-center gap-1 max-w-md mx-auto">
-      <button id="mnav_futures" type="button" onclick="switchMode('futures')" class="flex flex-col items-center justify-center gap-0.5 text-hc-gold font-black text-[10px] py-1">
+  <!-- Fixed Mobile Bottom Navigation Bar (5 Pure Tabs) -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-hc-bg/95 backdrop-blur-md border-t border-hc-border safe-pb px-1 pt-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.45)]">
+    <div class="grid grid-cols-5 items-center gap-0.5 max-w-md mx-auto">
+      <button id="mnav_futures" type="button" onclick="switchMode('futures')" class="relative flex flex-col items-center justify-center gap-0.5 text-hc-gold font-black text-[9.5px] py-1">
         <span class="text-base leading-none">📈</span>
-        <span>Futures</span>
+        <span class="leading-tight whitespace-nowrap">Futures</span>
       </button>
-      <button id="mnav_naikturun" type="button" onclick="switchMode('naikturun')" class="flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
+      <button id="mnav_naikturun" type="button" onclick="switchMode('naikturun')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[9.5px] py-1">
         <span class="text-base leading-none">🎯</span>
-        <span>Naik Turun</span>
+        <span class="leading-tight whitespace-nowrap">Naik Turun</span>
       </button>
-      <button id="mnav_harcheck" type="button" onclick="switchMode('harcheck')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
+      <button id="mnav_harcheck" type="button" onclick="switchMode('harcheck')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[9.5px] py-1">
         <span class="text-base leading-none">🛡️</span>
-        <span>HarCheck</span>
-        <span id="hcBadgeMobile" class="hidden absolute top-0.5 right-3 px-1 rounded-full bg-hc-cyan text-black text-[9px] font-black leading-tight">0</span>
+        <span class="leading-tight whitespace-nowrap">HarCheck</span>
+        <span id="hcBadgeMobile" class="hidden absolute top-0.5 right-1.5 px-1 rounded-full bg-hc-cyan text-black text-[9px] font-black leading-tight">0</span>
       </button>
-      <button id="mnav_history" type="button" onclick="switchMode('history')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[10px] py-1">
+      <button id="mnav_diskusi" type="button" onclick="switchMode('diskusi')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[9.5px] py-1">
+        <span class="text-base leading-none">💬</span>
+        <span class="leading-tight whitespace-nowrap">Diskusi</span>
+      </button>
+      <button id="mnav_history" type="button" onclick="switchMode('history')" class="relative flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white font-semibold text-[9.5px] py-1">
         <span class="text-base leading-none">🗂️</span>
-        <span>Riwayat</span>
-        <span id="historyBadgeMobile" class="hidden absolute top-0.5 right-3 px-1 rounded-full bg-hc-cyan text-black text-[9px] font-black leading-tight">0</span>
+        <span class="leading-tight whitespace-nowrap">Riwayat</span>
+        <span id="historyBadgeMobile" class="hidden absolute top-0.5 right-1.5 px-1 rounded-full bg-hc-cyan text-black text-[9px] font-black leading-tight">0</span>
       </button>
     </div>
   </nav>
@@ -520,7 +586,7 @@
       <div class="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
         <!-- Gemini AI Section -->
         <div class="space-y-3">
-          <div class="text-[11px] font-black uppercase tracking-wider text-hc-gold">Gemini AI (Futures &amp; HarCheck)</div>
+          <div class="text-[11px] font-black uppercase tracking-wider text-hc-gold">Gemini AI (Futures, HarCheck &amp; Diskusi)</div>
           <div>
             <div class="flex items-center justify-between mb-1">
               <label for="inputApiKey" class="text-xs font-extrabold text-white">Gemini API Key</label>
