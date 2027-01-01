@@ -53,6 +53,22 @@
     } catch (e) {}
   }
 
+  const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+  const GEMINI_FREE_FALLBACK_CHAIN = [
+    'gemini-3.5-flash-lite',
+    'gemini-helium',
+    'gemini-3.6-flash',
+    'gemini-3.8-flash',
+    'gemini-3-flash-preview',
+    'gemini-4-hydrogen',
+    'gemini-3.1-flash-lite'
+  ];
+  const GEMINI_PAID_ONLY_MODELS = [
+    'gemini-4-carbon',
+    'gemini-4-neon',
+    'gemini-3.1-pro-preview'
+  ];
+
   function isNonTextGeminiModel(id) {
     const lower = String(id || '').toLowerCase();
     return (
@@ -64,20 +80,50 @@
       lower.includes('embedding') ||
       lower.includes('aqa') ||
       lower.includes('veo') ||
-      lower.includes('audio')
+      lower.includes('audio') ||
+      lower.includes('live') ||
+      lower.includes('transcribe') ||
+      lower.includes('omni') ||
+      lower.includes('decision') ||
+      lower.includes('nano-banana') ||
+      lower.includes('lyria') ||
+      lower.includes('genie') ||
+      lower.includes('deep-research') ||
+      lower.includes('antigravity')
+    );
+  }
+
+  function isDeprecatedGeminiModel(id) {
+    const lower = String(id || '').toLowerCase().replace(/^models\//i, '').trim();
+    return (
+      lower.startsWith('gemini-1.') ||
+      lower.startsWith('gemini-2.0') ||
+      lower.startsWith('gemini-2.5') ||
+      lower === 'gemini-3.0-flash' ||
+      lower === 'gemini-3-pro-preview' ||
+      lower === 'gemini-3.1-flash-lite-preview' ||
+      lower === 'gemini-3.5-flash' ||
+      lower === 'gemini-3.7-flash' ||
+      lower === 'gemini-4-argon'
     );
   }
 
   function normalizeGeminiModel(rawModel) {
     const clean = String(rawModel || '').replace(/^models\//i, '').trim();
-    if (
-      !clean ||
-      isNonTextGeminiModel(clean) ||
-      clean === 'gemini-3.0-flash' ||
-      clean === 'gemini-2.0-flash' ||
-      clean === 'gemini-1.5-flash'
-    ) {
-      return 'gemini-2.5-flash';
+    if (!clean || isNonTextGeminiModel(clean)) {
+      return DEFAULT_GEMINI_MODEL;
+    }
+    if (clean === 'gemini-2.5-pro' || clean === 'gemini-3.7-flash') {
+      return 'gemini-3.8-flash';
+    }
+    if (clean === 'gemini-3.5-flash') {
+      return 'gemini-3.6-flash';
+    }
+    if (clean === 'gemini-4-argon') {
+      return 'gemini-4-carbon';
+    }
+    if (isDeprecatedGeminiModel(clean)) {
+      return DEFAULT_GEMINI_MODEL;
     }
     return clean;
   }
@@ -150,6 +196,12 @@
     }
   } catch (e) {}
 
+  const rawSavedGeminiModel = safeGetStorage('harcrypt_gemini_model', DEFAULT_GEMINI_MODEL);
+  const initialGeminiModel = normalizeGeminiModel(rawSavedGeminiModel);
+  if (rawSavedGeminiModel && rawSavedGeminiModel !== initialGeminiModel) {
+    safeSetStorage('harcrypt_gemini_model', initialGeminiModel);
+  }
+
   const state = {
     mode: 'futures',
     futuresSymbol: validInitialFuturesSym,
@@ -161,7 +213,9 @@
     activeTf: initialActiveTf,
     showSignalOverlay: safeGetStorage('harcrypt_show_overlay', '1') !== '0',
     apiKey: safeGetStorage('harcrypt_gemini_key', safeGetStorage('hc_gemini_key', '')),
-    geminiModel: normalizeGeminiModel(safeGetStorage('harcrypt_gemini_model', 'gemini-2.5-flash')),
+    geminiModel: initialGeminiModel,
+    geminiModelCooldownUntil: {},
+    geminiDeadModels: {},
     proxyUrl: safeGetStorage('harcrypt_proxy_url', DEFAULT_PROXY_URL).replace(/\/+$/, ''),
     binanceKey: safeGetStorage('harcrypt_binance_key', ''),
     binanceSecret: safeGetStorage('harcrypt_binance_secret', ''),
@@ -1385,7 +1439,12 @@
             displayName: m.displayName || String(m.name || '').replace(/^models\//i, ''),
             apiVersion: ver
           }))
-          .filter(m => m.id && m.id.toLowerCase().startsWith('gemini-') && !isNonTextGeminiModel(m.id));
+          .filter(m =>
+            m.id &&
+            m.id.toLowerCase().startsWith('gemini-') &&
+            !isNonTextGeminiModel(m.id) &&
+            !isDeprecatedGeminiModel(m.id)
+          );
         if (valid.length > 0) {
           discovered = valid;
           break;
@@ -1395,7 +1454,18 @@
 
     if (discovered.length === 0) throw new Error('Tidak ditemukan model teks aktif untuk API Key ini.');
 
-    const priorityList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-pro'];
+    const priorityList = [
+      'gemini-3.5-flash-lite',
+      'gemini-helium',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3-flash-preview',
+      'gemini-4-hydrogen',
+      'gemini-3.1-flash-lite',
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-3.1-pro-preview'
+    ];
     discovered.sort((a, b) => {
       const idxA = priorityList.indexOf(a.id);
       const idxB = priorityList.indexOf(b.id);
@@ -1426,17 +1496,20 @@
     try {
       const models = await discoverActiveGeminiModels(activeKey);
       if (modelSel) {
-        const prevVal = modelSel.value || state.geminiModel;
-        modelSel.innerHTML = models.map((m, idx) =>
-          `<option value="${Q.escapeHtml(m.id)}">${Q.escapeHtml(m.id)}${idx === 0 ? ' ★ (Rekomendasi)' : ''}</option>`
-        ).join('');
+        const prevVal = normalizeGeminiModel(modelSel.value || state.geminiModel);
+        modelSel.innerHTML = models.map((m, idx) => {
+          const tag = idx === 0
+            ? ' ★ (Rekomendasi)'
+            : (GEMINI_PAID_ONLY_MODELS.includes(m.id) ? ' (Paid)' : '');
+          return `<option value="${Q.escapeHtml(m.id)}">${Q.escapeHtml(m.id)}${tag}</option>`;
+        }).join('');
         const chosen = models.some(m => m.id === prevVal) ? prevVal : models[0].id;
         modelSel.value = chosen;
         state.geminiModel = chosen;
         safeSetStorage('harcrypt_gemini_model', chosen);
       }
       if (hintEl) {
-        hintEl.innerHTML = `<span class="text-hc-green font-bold">✓ Ditemukan ${models.length} model aktif (${Q.escapeHtml(models[0].apiVersion)}).</span>`;
+        hintEl.innerHTML = `<span class="text-hc-green font-bold">✓ Ditemukan ${models.length} model aktif (${Q.escapeHtml(models[0].apiVersion)}). Model pensiun (2.5/2.0/4-argon) otomatis disembunyikan.</span>`;
       }
       if (!silent) showToast(`Berhasil memuat ${models.length} model Gemini aktif!`, 'success');
     } catch (err) {
@@ -1458,7 +1531,9 @@
     const pinInp = document.getElementById('inputProxyPin');
 
     state.apiKey = keyInp ? keyInp.value.trim() : '';
-    state.geminiModel = normalizeGeminiModel(modelSel ? modelSel.value : 'gemini-2.5-flash');
+    state.geminiModel = normalizeGeminiModel(modelSel ? modelSel.value : DEFAULT_GEMINI_MODEL);
+    delete state.geminiModelCooldownUntil[state.geminiModel];
+    delete state.geminiDeadModels[state.geminiModel];
     state.proxyUrl = (proxyInp ? proxyInp.value.trim() : DEFAULT_PROXY_URL).replace(/\/+$/, '');
     state.binanceKey = bnKeyInp ? bnKeyInp.value.trim() : '';
     state.binanceSecret = bnSecInp ? bnSecInp.value.trim() : '';
@@ -1563,10 +1638,155 @@
 
   function getThinkingConfigForModel(modelId) {
     const lower = String(modelId || '').toLowerCase();
-    if (lower.startsWith('gemini-3')) return { thinkingLevel: 'low' };
+    if (lower.startsWith('gemini-3.5-flash-lite') || lower.startsWith('gemini-3.1-flash-lite')) {
+      return { thinkingLevel: 'minimal' };
+    }
+    if (lower.startsWith('gemini-helium') || lower.startsWith('gemini-4-') || lower.startsWith('gemini-3')) {
+      return { thinkingLevel: 'low' };
+    }
     if (lower.includes('2.5-pro')) return { thinkingBudget: 128 };
     if (lower.includes('2.5-flash')) return { thinkingBudget: 0 };
     return null;
+  }
+
+  function supportsTemperatureParam(modelId) {
+    const lower = String(modelId || '').toLowerCase();
+    if (
+      lower.includes('3.6') ||
+      lower.includes('3.7') ||
+      lower.includes('3.8') ||
+      lower.startsWith('gemini-helium') ||
+      lower.startsWith('gemini-4')
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  function extractSuggestedModelFromError(errMsg) {
+    const msg = String(errMsg || '');
+    const explicit = msg.match(/(?:use|switch to|update.*?to|try)\s+models\/(gemini-[a-z0-9._-]+)/i);
+    if (explicit && explicit[1]) {
+      const candidate = normalizeGeminiModel(explicit[1].replace(/\.+$/, ''));
+      if (candidate && !isNonTextGeminiModel(candidate) && !isDeprecatedGeminiModel(candidate)) {
+        return candidate;
+      }
+    }
+    const all = Array.from(msg.matchAll(/models\/(gemini-[a-z0-9._-]+)/gi));
+    for (let i = all.length - 1; i >= 0; i--) {
+      const candidate = normalizeGeminiModel(all[i][1].replace(/\.+$/, ''));
+      if (candidate && !isNonTextGeminiModel(candidate) && !isDeprecatedGeminiModel(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  function buildGeminiCandidateModels(preferredModel) {
+    const pref = normalizeGeminiModel(preferredModel);
+    const discoveredFree = (Array.isArray(state.availableModels) ? state.availableModels : [])
+      .map(m => m && m.id)
+      .filter(id =>
+        id &&
+        !isNonTextGeminiModel(id) &&
+        !isDeprecatedGeminiModel(id) &&
+        !GEMINI_PAID_ONLY_MODELS.includes(id)
+      );
+
+    const unique = [];
+    [pref, ...discoveredFree, ...GEMINI_FREE_FALLBACK_CHAIN].forEach(id => {
+      if (!id || unique.includes(id)) return;
+      if (state.geminiDeadModels && state.geminiDeadModels[id]) return;
+      unique.push(id);
+    });
+
+    const now = Date.now();
+    const healthy = [];
+    const cooledDown = [];
+    unique.forEach(id => {
+      if (((state.geminiModelCooldownUntil && state.geminiModelCooldownUntil[id]) || 0) > now) {
+        cooledDown.push(id);
+      } else {
+        healthy.push(id);
+      }
+    });
+    return [...healthy, ...cooledDown];
+  }
+
+  async function runGeminiWithSmartFailover(executorFn, opts = {}) {
+    const isCancelledFn = typeof opts.isCancelledFn === 'function' ? opts.isCancelledFn : (() => false);
+    const contextLabel = opts.contextLabel || 'AI';
+    const maxAttempts = Number(opts.maxAttempts) || 4;
+
+    state.geminiModel = normalizeGeminiModel(state.geminiModel);
+    const preferredModel = state.geminiModel;
+    const queue = buildGeminiCandidateModels(preferredModel);
+    if (queue.length === 0) queue.push(DEFAULT_GEMINI_MODEL);
+
+    const tried = new Set();
+    let preferredWasDead = false;
+    let lastErr = null;
+
+    while (queue.length > 0 && tried.size < maxAttempts) {
+      if (isCancelledFn()) {
+        const cancelErr = new Error('Permintaan dibatalkan.');
+        cancelErr.cancelled = true;
+        throw cancelErr;
+      }
+
+      const modelId = queue.shift();
+      if (!modelId || tried.has(modelId) || (state.geminiDeadModels && state.geminiDeadModels[modelId])) {
+        continue;
+      }
+      tried.add(modelId);
+
+      try {
+        const out = await executorFn(modelId);
+        if (state.geminiModelCooldownUntil) delete state.geminiModelCooldownUntil[modelId];
+
+        if (modelId !== preferredModel) {
+          if (preferredWasDead) {
+            state.geminiModel = modelId;
+            safeSetStorage('harcrypt_gemini_model', modelId);
+            if (typeof renderDiskusiContextBar === 'function') renderDiskusiContextBar();
+            showToast(`Model otomatis pindah ke ${modelId}`, 'info');
+          } else {
+            showToast(`${contextLabel}: fallback otomatis ke ${modelId}`, 'info');
+          }
+        }
+        return out;
+      } catch (err) {
+        if (err.cancelled || isCancelledFn()) throw err;
+        lastErr = err;
+
+        if (err.status === 401) throw err;
+
+        if (err.status === 404 || err.status === 403) {
+          state.geminiDeadModels[modelId] = true;
+          if (modelId === preferredModel) preferredWasDead = true;
+
+          const suggested = extractSuggestedModelFromError(err.message);
+          if (suggested && !tried.has(suggested) && !state.geminiDeadModels[suggested]) {
+            const existingIdx = queue.indexOf(suggested);
+            if (existingIdx !== -1) queue.splice(existingIdx, 1);
+            queue.unshift(suggested);
+          }
+          continue;
+        }
+
+        if (err.status === 429 || err.status === 503 || err.status === 500 || err.status === 408) {
+          state.geminiModelCooldownUntil[modelId] = Date.now() + 65000;
+          continue;
+        }
+
+        throw err;
+      }
+    }
+
+    const baseMsg = lastErr ? lastErr.message : 'Semua model Gemini gagal merespons.';
+    const wrapped = new Error(`${baseMsg} (sudah dicoba ${tried.size} model: ${Array.from(tried).join(', ')})`);
+    if (lastErr && lastErr.status) wrapped.status = lastErr.status;
+    throw wrapped;
   }
 
   async function executeSingleGeminiRequest(modelId, apiVersion, prompt, useThinking = true) {
@@ -1586,10 +1806,12 @@
     }, 25000);
 
     const genConfig = {
-      temperature: 0.2,
       maxOutputTokens: 2048,
       responseMimeType: 'application/json'
     };
+    if (useThinking && supportsTemperatureParam(modelId)) {
+      genConfig.temperature = 0.2;
+    }
     const tc = useThinking && apiVersion === 'v1beta' ? getThinkingConfigForModel(modelId) : null;
     if (tc) genConfig.thinkingConfig = tc;
 
@@ -1614,7 +1836,11 @@
           if (errJson?.error?.message) errMsg = `${response.status}: ${errJson.error.message}`;
         } catch (e) {}
 
-        if (response.status === 400 && useThinking && (errMsg.includes('thinking') || errMsg.includes('Unknown name'))) {
+        if (
+          response.status === 400 &&
+          useThinking &&
+          (errMsg.includes('thinking') || errMsg.includes('Unknown name') || errMsg.includes('temperature') || errMsg.includes('not supported'))
+        ) {
           return await executeSingleGeminiRequest(modelId, apiVersion, prompt, false);
         }
         const err = new Error(errMsg);
@@ -1645,8 +1871,6 @@
   }
 
   async function callGeminiMastercallAPI(snapshotText, metrics) {
-    state.geminiModel = normalizeGeminiModel(state.geminiModel);
-    const initialModelId = state.geminiModel;
     const sym = metrics.sym;
 
     const prompt = `Analis kuantitatif Binance Futures "MASTER CALL MUAK ULTIMATE" untuk ${sym}.
@@ -1663,23 +1887,10 @@ Aturan level:
 Output HANYA JSON valid (tanpa teks lain):
 {"pair":"${sym}","direction":"LONG atau SHORT","confidence":72,"confluenceHeadline":"ringkasan 1 baris","alasanKuat":["poin 1 struktur+EMA","poin 2 RSI+MACD+div","poin 3 vol+OBV+funding"],"entryPrice":"angka","entryKenapa":["alasan 1","alasan 2"],"slAnchorDesc":"acuan swing+ATR","slMathFormula":"rumus singkat","slFinal":"angka","slKelebihan":["kelebihan 1","kelebihan 2"],"tp1Price":"angka","tp1Reason":"alasan TP1","tpFinalPrice":"angka","tpFinalReason":"alasan TP FINAL","validasiList":["cek 1","cek 2","cek 3","cek 4"],"expiryCondition":"kondisi invalidasi"}`;
 
-    try {
-      return await executeSingleGeminiRequest(initialModelId, 'v1beta', prompt, true);
-    } catch (firstErr) {
-      if (firstErr.cancelled || state.analysisCancelled) throw firstErr;
-      const isRetryable = firstErr.status === 404 || firstErr.status === 429;
-      if (!isRetryable) throw firstErr;
-
-      // Single fast fallback model
-      const fallbackModel = initialModelId === 'gemini-2.5-flash'
-        ? 'gemini-2.5-flash-lite'
-        : 'gemini-2.5-flash';
-      const out = await executeSingleGeminiRequest(fallbackModel, 'v1beta', prompt, true);
-      state.geminiModel = out.modelUsed;
-      safeSetStorage('harcrypt_gemini_model', out.modelUsed);
-      showToast(`Auto-fallback ke ${out.modelUsed}`, 'info');
-      return out;
-    }
+    return await runGeminiWithSmartFailover(
+      (modelId) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true),
+      { isCancelledFn: () => state.analysisCancelled, contextLabel: 'Master Call' }
+    );
   }
 
   function buildPlainTextMastercall(d, confNum, tier) {
@@ -3095,7 +3306,6 @@ Output HANYA JSON valid (tanpa teks lain):
   }
 
   async function callGeminiHarCheckBatch(items) {
-    const modelId = normalizeGeminiModel(state.geminiModel);
     const summaryBlocks = items.map((it, idx) => {
       const p = it.pos;
       const a = it.localAudit;
@@ -3116,8 +3326,10 @@ ${summaryBlocks}
 Output HANYA JSON valid:
 {"audits":[{"index":1,"verdict":"string singkat","healthScore":60,"trendStatus":"BULLISH/BEARISH/SIDEWAYS","ringkasan":"1-2 kalimat tegas","analisa4Tf":["poin 1","poin 2"],"rekomendasiSl":"angka + alasan","rekomendasiTp":"angka + alasan","aksiKonkret":["langkah 1","langkah 2","langkah 3"],"hedgeNote":"catatan hedge jika relevan","peringatan":"1 kalimat risiko"}]}`;
 
-    const out = await executeSingleGeminiRequest(modelId, 'v1beta', prompt, true);
-    return out;
+    return await runGeminiWithSmartFailover(
+      (modelId) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true),
+      { isCancelledFn: () => state.analysisCancelled, contextLabel: 'HarCheck' }
+    );
   }
 
   async function runHarCheckPositions(targetPositions) {
@@ -3611,9 +3823,11 @@ Output HANYA JSON valid:
     }, 25000);
 
     const genConfig = {
-      temperature: 0.35,
       maxOutputTokens: 1536
     };
+    if (useThinking && supportsTemperatureParam(modelId)) {
+      genConfig.temperature = 0.35;
+    }
     const tc = useThinking ? getThinkingConfigForModel(modelId) : null;
     if (tc) genConfig.thinkingConfig = tc;
 
@@ -3639,7 +3853,11 @@ Output HANYA JSON valid:
           if (errJson?.error?.message) errMsg = `${response.status}: ${errJson.error.message}`;
         } catch (e) {}
 
-        if (response.status === 400 && useThinking && (errMsg.includes('thinking') || errMsg.includes('Unknown name'))) {
+        if (
+          response.status === 400 &&
+          useThinking &&
+          (errMsg.includes('thinking') || errMsg.includes('Unknown name') || errMsg.includes('temperature') || errMsg.includes('not supported'))
+        ) {
           return await executeGeminiChatRequest(historyMessages, systemInstruction, modelId, false);
         }
         const err = new Error(errMsg);
@@ -3670,25 +3888,10 @@ Output HANYA JSON valid:
   }
 
   async function callGeminiDiskusiAPI(historyMessages, systemInstruction) {
-    state.geminiModel = normalizeGeminiModel(state.geminiModel);
-    const initialModelId = state.geminiModel;
-    try {
-      return await executeGeminiChatRequest(historyMessages, systemInstruction, initialModelId, true);
-    } catch (firstErr) {
-      if (firstErr.cancelled || state.diskusiCancelled) throw firstErr;
-      const isRetryable = firstErr.status === 404 || firstErr.status === 429;
-      if (!isRetryable) throw firstErr;
-
-      const fallbackModel = initialModelId === 'gemini-2.5-flash'
-        ? 'gemini-2.5-flash-lite'
-        : 'gemini-2.5-flash';
-      const out = await executeGeminiChatRequest(historyMessages, systemInstruction, fallbackModel, true);
-      state.geminiModel = out.modelUsed;
-      safeSetStorage('harcrypt_gemini_model', out.modelUsed);
-      renderDiskusiContextBar();
-      showToast(`Auto-fallback Diskusi ke ${out.modelUsed}`, 'info');
-      return out;
-    }
+    return await runGeminiWithSmartFailover(
+      (modelId) => executeGeminiChatRequest(historyMessages, systemInstruction, modelId, true),
+      { isCancelledFn: () => state.diskusiCancelled, contextLabel: 'Diskusi' }
+    );
   }
 
   async function sendDiskusiMessage(prefillText) {
