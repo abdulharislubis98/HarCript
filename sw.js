@@ -1,13 +1,13 @@
-const CACHE_NAME = 'harcript-v3.2-gemini-failover-v1';
+const CACHE_NAME = 'harcript-v3.2-audit-exec-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/quant.js?v=3.2',
-  './js/chart.js?v=3.2',
-  './js/app.js?v=3.2'
+  './js/quant.js?v=3.2&r=4',
+  './js/chart.js?v=3.2&r=4',
+  './js/app.js?v=3.2&r=4'
 ];
 
 self.addEventListener('install', (event) => {
@@ -57,10 +57,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: network-first so updates deploy immediately on mobile
+  // Same-origin static assets: network-first bypassing HTTP disk cache so updates stay atomic
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();

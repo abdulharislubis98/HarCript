@@ -245,6 +245,7 @@
     isRefreshing: false,
     isAnalyzing: false,
     isHcAnalyzing: false,
+    isAuditingHistory: false,
     refreshTimer: null,
     tickerPollTimer: null,
     clockTimer: null,
@@ -1108,6 +1109,7 @@
       sugRow?.classList.add('hidden');
       futuresMetaBar?.classList.add('hidden');
       renderHistoryView();
+      auditSignalHistoryWithCandles(false);
     }
 
     // Update desktop tab styles (5 tabs)
@@ -1713,10 +1715,15 @@
     return [...healthy, ...cooledDown];
   }
 
+  const GEMINI_ATTEMPT_TIMEOUT_MS = 12000;
+  const GEMINI_TOTAL_BUDGET_MS = 24000;
+
   async function runGeminiWithSmartFailover(executorFn, opts = {}) {
     const isCancelledFn = typeof opts.isCancelledFn === 'function' ? opts.isCancelledFn : (() => false);
     const contextLabel = opts.contextLabel || 'AI';
-    const maxAttempts = Number(opts.maxAttempts) || 4;
+    const maxAttempts = Number(opts.maxAttempts) || 3;
+    const totalBudgetMs = Number(opts.totalBudgetMs) || GEMINI_TOTAL_BUDGET_MS;
+    const deadline = Date.now() + totalBudgetMs;
 
     state.geminiModel = normalizeGeminiModel(state.geminiModel);
     const preferredModel = state.geminiModel;
@@ -1734,14 +1741,21 @@
         throw cancelErr;
       }
 
+      const remainingMs = deadline - Date.now();
+      if (remainingMs < 2500) break;
+      const attemptTimeoutMs = Math.max(4000, Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remainingMs));
+
       const modelId = queue.shift();
       if (!modelId || tried.has(modelId) || (state.geminiDeadModels && state.geminiDeadModels[modelId])) {
         continue;
       }
       tried.add(modelId);
+      if (typeof opts.onTryModel === 'function') {
+        try { opts.onTryModel(modelId, tried.size); } catch (e) {}
+      }
 
       try {
-        const out = await executorFn(modelId);
+        const out = await executorFn(modelId, attemptTimeoutMs);
         if (state.geminiModelCooldownUntil) delete state.geminiModelCooldownUntil[modelId];
 
         if (modelId !== preferredModel) {
@@ -1783,13 +1797,13 @@
       }
     }
 
-    const baseMsg = lastErr ? lastErr.message : 'Semua model Gemini gagal merespons.';
+    const baseMsg = lastErr ? lastErr.message : 'Waktu tunggu AI habis — menggunakan hasil kuantitatif lokal.';
     const wrapped = new Error(`${baseMsg} (sudah dicoba ${tried.size} model: ${Array.from(tried).join(', ')})`);
     if (lastErr && lastErr.status) wrapped.status = lastErr.status;
     throw wrapped;
   }
 
-  async function executeSingleGeminiRequest(modelId, apiVersion, prompt, useThinking = true) {
+  async function executeSingleGeminiRequest(modelId, apiVersion, prompt, useThinking = true, timeoutMs = GEMINI_ATTEMPT_TIMEOUT_MS) {
     if (state.analysisCancelled) {
       const err = new Error('Analisa dibatalkan.');
       err.cancelled = true;
@@ -1799,11 +1813,12 @@
     const controller = new AbortController();
     state.activeAbortController = controller;
     let timedOut = false;
+    const effectiveTimeoutMs = Math.max(4000, Number(timeoutMs) || GEMINI_ATTEMPT_TIMEOUT_MS);
 
     const timeoutId = setTimeout(() => {
       timedOut = true;
       try { controller.abort(); } catch (e) {}
-    }, 25000);
+    }, effectiveTimeoutMs);
 
     const genConfig = {
       maxOutputTokens: 2048,
@@ -1841,7 +1856,7 @@
           useThinking &&
           (errMsg.includes('thinking') || errMsg.includes('Unknown name') || errMsg.includes('temperature') || errMsg.includes('not supported'))
         ) {
-          return await executeSingleGeminiRequest(modelId, apiVersion, prompt, false);
+          return await executeSingleGeminiRequest(modelId, apiVersion, prompt, false, effectiveTimeoutMs);
         }
         const err = new Error(errMsg);
         err.status = response.status;
@@ -1862,7 +1877,7 @@
         throw cancelErr;
       }
       if (timedOut) {
-        const tErr = new Error('Timeout 25 detik — hasil kuantitatif lokal tetap ditampilkan.');
+        const tErr = new Error(`Timeout ${Math.round(effectiveTimeoutMs / 1000)} detik — hasil kuantitatif lokal tetap ditampilkan.`);
         tErr.status = 408;
         throw tErr;
       }
@@ -1882,24 +1897,32 @@ Aturan level:
 - SL: di luar swing lokal + buffer ATR anti-jarum.
 - TP1: ~0.8R-1.0R; TP FINAL: >=1.3R.
 - LONG: SL < Entry < TP1 < TP FINAL. SHORT: SL > Entry > TP1 > TP FINAL.
-- Confidence: <60 SKIP, 60-75 TELITI LAGI, >75 GASKAN.
+- Confidence: <65 SKIP, 65-79 PERTIMBANGKAN, >=80 GASKAN.
 
 Output HANYA JSON valid (tanpa teks lain):
 {"pair":"${sym}","direction":"LONG atau SHORT","confidence":72,"confluenceHeadline":"ringkasan 1 baris","alasanKuat":["poin 1 struktur+EMA","poin 2 RSI+MACD+div","poin 3 vol+OBV+funding"],"entryPrice":"angka","entryKenapa":["alasan 1","alasan 2"],"slAnchorDesc":"acuan swing+ATR","slMathFormula":"rumus singkat","slFinal":"angka","slKelebihan":["kelebihan 1","kelebihan 2"],"tp1Price":"angka","tp1Reason":"alasan TP1","tpFinalPrice":"angka","tpFinalReason":"alasan TP FINAL","validasiList":["cek 1","cek 2","cek 3","cek 4"],"expiryCondition":"kondisi invalidasi"}`;
 
     return await runGeminiWithSmartFailover(
-      (modelId) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true),
-      { isCancelledFn: () => state.analysisCancelled, contextLabel: 'Master Call' }
+      (modelId, attemptTimeoutMs) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true, attemptTimeoutMs),
+      {
+        isCancelledFn: () => state.analysisCancelled,
+        contextLabel: 'Master Call',
+        onTryModel: (modelId) => {
+          const lbl = document.getElementById('aiActiveModelLabel');
+          if (lbl) lbl.textContent = modelId;
+        }
+      }
     );
   }
 
-  function buildPlainTextMastercall(d, confNum, tier) {
+  function buildPlainTextMastercall(d, confNum, tier, execSplit = null) {
     const isLong = (d.direction || '').toUpperCase() === 'LONG';
     const dirBadge = isLong ? 'LONG 🟢' : 'SHORT 🔴';
     const entryLabel = isLong ? 'Entry Long' : 'Entry Short';
     return [
       `🧠 MASTER CALL MUAK ULTIMATE v3.0 – ${d.pair}`,
       `Keyakinan Setup: ${confNum}% [${tier.label}]`,
+      ...(execSplit ? [`⚡ EKSEKUSI: ${execSplit.badge} — ${execSplit.reason}`] : []),
       `Sumber: ${d.source === 'ai' ? 'Gemini AI + Validasi Quant' : 'Local Quant Engine 4-TF'}`,
       ``,
       `Mode: ONE ENTRY • Valid 90 menit • ATR Anti-Jarum`,
@@ -1999,8 +2022,32 @@ Output HANYA JSON valid (tanpa teks lain):
     const tier = Q.getConfidenceTier(confNum);
     const esc = Q.escapeHtml;
 
+    const liveRefPrice = (d.pair === state.futuresSymbol && state.ticker.lastPrice > 0)
+      ? state.ticker.lastPrice
+      : (d.levels ? d.levels.entry : 0);
+    const execSplit = Q.calcExecutionSplit({
+      direction: dir,
+      confidence: confNum,
+      livePrice: liveRefPrice,
+      entry: d.levels ? d.levels.entry : 0,
+      sl: d.levels ? d.levels.sl : 0,
+      tp1: d.levels ? d.levels.tp1 : 0
+    });
+    const execToneCls = execSplit.tone === 'green'
+      ? 'border-hc-green/70 bg-hc-green/[0.08]'
+      : execSplit.tone === 'yellow'
+        ? 'border-hc-gold/70 bg-hc-gold/[0.08]'
+        : 'border-hc-red/70 bg-hc-red/[0.08]';
+    const execBadgeCls = execSplit.tone === 'green'
+      ? 'bg-hc-green text-black'
+      : execSplit.tone === 'yellow'
+        ? 'bg-hc-gold text-black'
+        : 'bg-hc-red text-white';
+    const totalSplitPct = execSplit.marketPct + execSplit.limitPct;
+    const marketBarCls = execSplit.tone === 'green' ? 'bg-hc-green' : 'bg-hc-gold';
+
     state.activeSignal = d;
-    state.lastGeneratedSignalText = buildPlainTextMastercall(d, confNum, tier);
+    state.lastGeneratedSignalText = buildPlainTextMastercall(d, confNum, tier, execSplit);
     if (state.mode === 'diskusi') renderDiskusiContextBar();
 
     if (modelBadge) modelBadge.textContent = options.modelLabel || (d.source === 'ai' ? 'Gemini AI + Quant' : 'Local Quant 4-TF');
@@ -2041,7 +2088,7 @@ Output HANYA JSON valid (tanpa teks lain):
           </div>
           <div class="flex items-baseline gap-2">
             <span class="font-num text-2xl font-black ${tier.textClass}">${confNum}%</span>
-            <span class="text-[11px] text-slate-300 truncate">${tier.tier === 'green' ? 'Konfluensi kuat 4-TF' : tier.tier === 'yellow' ? 'Konfirmasi parsial — teliti' : 'Sinyal lemah — skip'}</span>
+            <span class="text-[11px] text-slate-300 truncate">${tier.tier === 'green' ? 'Konfluensi kuat 4-TF — siap eksekusi' : tier.tier === 'yellow' ? 'Konfirmasi parsial — cicil limit / risk 50%' : 'Sinyal lemah — skip'}</span>
           </div>
           <div class="w-full h-1.5 rounded-full bg-hc-bg overflow-hidden">
             <div class="h-full ${tier.barClass} rounded-full transition-all duration-300" style="width: ${confNum}%"></div>
@@ -2084,6 +2131,32 @@ Output HANYA JSON valid (tanpa teks lain):
           <span class="text-[10px] text-hc-green font-sans font-bold block">TP FINAL</span>
           <span class="text-sm sm:text-base font-black text-hc-green">${esc(d.tpFinalPrice)}</span>
         </div>
+      </div>
+
+      <!-- MARKET VS LIMIT EXECUTION SPLIT -->
+      <div id="mcExecSplitBox" class="border rounded-xl p-3 sm:p-3.5 space-y-2 ${execToneCls}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] sm:text-xs font-black text-white">🎯 EKSEKUSI:</span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-black ${execBadgeCls}">${esc(execSplit.badge)}</span>
+          </div>
+          <span class="text-[10px] sm:text-[11px] font-num font-bold text-slate-200 bg-hc-bg/80 px-2 py-0.5 rounded border border-hc-border">
+            Live: $${Q.formatPrice(liveRefPrice)} • Jarak Entry: ${execSplit.absDiffPct.toFixed(2)}%
+          </span>
+        </div>
+        ${totalSplitPct > 0 ? `
+          <div class="space-y-1">
+            <div class="w-full h-2 rounded-full bg-hc-bg overflow-hidden flex">
+              ${execSplit.marketPct > 0 ? `<div class="h-full ${marketBarCls}" style="width:${execSplit.marketPct}%"></div>` : ''}
+              ${execSplit.limitPct > 0 ? `<div class="h-full bg-hc-cyan" style="width:${execSplit.limitPct}%"></div>` : ''}
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-num font-bold text-slate-300">
+              <span>Market: ${execSplit.marketPct}%</span>
+              <span class="text-hc-cyan">Limit: ${execSplit.limitPct}%</span>
+            </div>
+          </div>
+        ` : ''}
+        <p class="text-[11px] text-slate-100 leading-snug">${esc(execSplit.reason)}</p>
       </div>
 
       <!-- INTERACTIVE POSITION & RISK CALCULATOR -->
@@ -2206,7 +2279,7 @@ Output HANYA JSON valid (tanpa teks lain):
         ? `<div id="aiRefiningBanner" class="p-2.5 rounded-xl bg-hc-cyan/15 border border-hc-cyan/60 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-2">
             <span class="flex items-center gap-2 font-bold">
               <span class="w-2 h-2 rounded-full bg-hc-cyan live-dot"></span>
-              <span>Hasil instan aktif • Menyempurnakan dengan Gemini (${Q.escapeHtml(state.geminiModel)})... <span id="aiElapsedSec" class="font-num text-hc-gold">0</span>d</span>
+              <span>Hasil instan aktif • Menyempurnakan dengan Gemini (<span id="aiActiveModelLabel" class="font-num">${Q.escapeHtml(state.geminiModel)}</span>)... <span id="aiElapsedSec" class="font-num text-hc-gold">0</span>d</span>
             </span>
             <button type="button" onclick="cancelActiveGeminiRequest()" class="px-2.5 py-1 rounded-lg bg-hc-elevated hover:bg-hc-border border border-hc-border text-[11px] font-bold text-white">Batal AI</button>
           </div>`
@@ -2257,6 +2330,9 @@ Output HANYA JSON valid (tanpa teks lain):
           }
         }
       }
+    } catch (topErr) {
+      console.error('runGaskanAnalysis error:', topErr);
+      showToast(`Gagal menganalisa: ${topErr?.message || 'Unknown error'} — coba refresh halaman.`, 'error', 5000);
     } finally {
       if (elapsedInterval) clearInterval(elapsedInterval);
       state.isAnalyzing = false;
@@ -2276,8 +2352,35 @@ Output HANYA JSON valid (tanpa teks lain):
     updateHistoryCountBadge();
   }
 
+  async function fetchRealKlinesForAudit(symbol, interval, limit) {
+    const sym = String(symbol || '').toUpperCase();
+    const fapiUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${interval}&limit=${limit}`;
+    const spotUrl = `https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${interval}&limit=${limit}`;
+    const visionUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${interval}&limit=${limit}`;
+    const proxyUrl = state.proxyUrl ? `${state.proxyUrl}/?action=klines&symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(interval)}&limit=${limit}` : '';
+    try {
+      const raw = await fetchWithFallback(fapiUrl, spotUrl, visionUrl, proxyUrl);
+      if (!Array.isArray(raw) || raw.length === 0) return null;
+      return raw.map(k => ({
+        openTime: Number(k[0]),
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4]),
+        volume: parseFloat(k[5]),
+        closeTime: Number(k[6])
+      }));
+    } catch (e) {
+      return null;
+    }
+  }
+
   function addSignalToHistory(d) {
     const id = 'sig_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const isSkip = Number(d.confidence) < 65;
+    const createdPrice = (d.pair === state.futuresSymbol && state.ticker.lastPrice > 0)
+      ? state.ticker.lastPrice
+      : d.levels.entry;
     const entry = {
       id,
       timestamp: Date.now(),
@@ -2289,8 +2392,15 @@ Output HANYA JSON valid (tanpa teks lain):
       tp1: d.levels.tp1,
       tpFinal: d.levels.tpFinal,
       rrFinal: d.levels.rrFinal,
+      createdPrice,
+      entryFilled: false,
       source: d.source || 'local',
-      status: 'ACTIVE'
+      status: isSkip ? 'SKIP' : 'ACTIVE',
+      auditNote: isSkip
+        ? 'Sinyal SKIP (<65%) tidak dihitung ke winrate'
+        : 'Menunggu harga menjemput Entry',
+      auditSource: 'init',
+      manualOverride: false
     };
     state.signalHistory.unshift(entry);
     if (state.signalHistory.length > MAX_HISTORY) {
@@ -2303,8 +2413,21 @@ Output HANYA JSON valid (tanpa teks lain):
   function updateSignalInHistory(id, d) {
     const idx = state.signalHistory.findIndex(h => h.id === id);
     if (idx === -1) return;
+    const existing = state.signalHistory[idx];
+    const isSkip = Number(d.confidence) < 65;
+    let nextStatus = existing.status;
+    let nextNote = existing.auditNote;
+    if (!existing.manualOverride) {
+      if (isSkip) {
+        nextStatus = 'SKIP';
+        nextNote = 'Sinyal SKIP (<65%) tidak dihitung ke winrate';
+      } else if (existing.status === 'SKIP') {
+        nextStatus = 'ACTIVE';
+        nextNote = 'Menunggu harga menjemput Entry';
+      }
+    }
     state.signalHistory[idx] = {
-      ...state.signalHistory[idx],
+      ...existing,
       direction: d.direction,
       confidence: d.confidence,
       entry: d.levels.entry,
@@ -2312,7 +2435,9 @@ Output HANYA JSON valid (tanpa teks lain):
       tp1: d.levels.tp1,
       tpFinal: d.levels.tpFinal,
       rrFinal: d.levels.rrFinal,
-      source: d.source || 'ai'
+      source: d.source || 'ai',
+      status: nextStatus,
+      auditNote: nextNote
     };
     saveSignalHistory();
   }
@@ -2323,22 +2448,57 @@ Output HANYA JSON valid (tanpa teks lain):
     let changed = false;
 
     state.signalHistory.forEach(item => {
-      if (item.status !== 'ACTIVE' && item.status !== 'TP1') return;
-      if (now - item.timestamp > SIGNAL_EXPIRY_MS && item.status === 'ACTIVE') {
-        item.status = 'EXPIRED';
+      if (item.manualOverride || item.status === 'SKIP') return;
+      if (Number(item.confidence) < 65 && (item.status === 'ACTIVE' || item.status === 'EXPIRED')) {
+        item.status = 'SKIP';
+        item.auditNote = 'Sinyal SKIP (<65%) tidak dihitung ke winrate';
         changed = true;
         return;
       }
-      if (item.pair !== symbol) return;
+      if (item.status !== 'ACTIVE' && item.status !== 'TP1') return;
+
       const isLong = item.direction === 'LONG';
+      if (item.pair === symbol && !item.entryFilled) {
+        const nearCreated = Number(item.createdPrice) > 0 && Math.abs((item.createdPrice - item.entry) / item.entry) * 100 <= 0.20;
+        const touchedEntry = isLong ? livePrice <= item.entry : livePrice >= item.entry;
+        if (nearCreated || touchedEntry || item.status === 'TP1') {
+          item.entryFilled = true;
+          item.auditNote = 'Entry terjemput — posisi sedang berjalan';
+          changed = true;
+        }
+      }
+
+      if (now - item.timestamp > SIGNAL_EXPIRY_MS && item.status === 'ACTIVE' && !item.entryFilled) {
+        item.status = 'EXPIRED';
+        item.auditNote = 'Harga tidak menjemput Entry dalam 90 menit';
+        changed = true;
+        return;
+      }
+
+      if (item.pair !== symbol || !item.entryFilled) return;
+
       if (isLong) {
-        if (livePrice >= item.tpFinal) { item.status = 'TP_FINAL'; changed = true; }
-        else if (livePrice <= item.sl) { item.status = 'SL'; changed = true; }
-        else if (item.status === 'ACTIVE' && livePrice >= item.tp1) { item.status = 'TP1'; changed = true; }
+        if (livePrice >= item.tpFinal) { item.status = 'TP_FINAL'; item.auditNote = 'Menyentuh TP Final (live)'; changed = true; }
+        else if (livePrice <= item.sl) {
+          item.status = item.status === 'TP1' ? 'TP1' : 'SL';
+          item.auditNote = item.status === 'TP1' ? 'Sudah TP1 lalu kembali ke SL/BEP' : 'Menyentuh Stop Loss (live)';
+          changed = true;
+        } else if (item.status === 'ACTIVE' && livePrice >= item.tp1) {
+          item.status = 'TP1';
+          item.auditNote = 'Sudah kena TP1 (menuju TP Final)';
+          changed = true;
+        }
       } else {
-        if (livePrice <= item.tpFinal) { item.status = 'TP_FINAL'; changed = true; }
-        else if (livePrice >= item.sl) { item.status = 'SL'; changed = true; }
-        else if (item.status === 'ACTIVE' && livePrice <= item.tp1) { item.status = 'TP1'; changed = true; }
+        if (livePrice <= item.tpFinal) { item.status = 'TP_FINAL'; item.auditNote = 'Menyentuh TP Final (live)'; changed = true; }
+        else if (livePrice >= item.sl) {
+          item.status = item.status === 'TP1' ? 'TP1' : 'SL';
+          item.auditNote = item.status === 'TP1' ? 'Sudah TP1 lalu kembali ke SL/BEP' : 'Menyentuh Stop Loss (live)';
+          changed = true;
+        } else if (item.status === 'ACTIVE' && livePrice <= item.tp1) {
+          item.status = 'TP1';
+          item.auditNote = 'Sudah kena TP1 (menuju TP Final)';
+          changed = true;
+        }
       }
     });
 
@@ -2348,10 +2508,120 @@ Output HANYA JSON valid (tanpa teks lain):
     }
   }
 
+  async function auditSignalHistoryWithCandles(manualTrigger = false) {
+    if (state.isAuditingHistory) return;
+    if (!Array.isArray(state.signalHistory) || state.signalHistory.length === 0) {
+      if (manualTrigger) showToast('Belum ada riwayat sinyal untuk diaudit.', 'info');
+      return;
+    }
+
+    const now = Date.now();
+    const maxAgeMs = 24 * 60 * 60 * 1000;
+    let changed = false;
+
+    // Normalize legacy <65% signals to SKIP immediately
+    state.signalHistory.forEach(h => {
+      if (!h.manualOverride && Number(h.confidence) < 65 && (h.status === 'ACTIVE' || h.status === 'EXPIRED')) {
+        h.status = 'SKIP';
+        h.auditNote = 'Sinyal SKIP (<65%) tidak dihitung ke winrate';
+        changed = true;
+      }
+    });
+
+    const eligible = state.signalHistory.filter(h => {
+      if (h.manualOverride || h.status === 'SKIP' || Number(h.confidence) < 65) return false;
+      if (now - (Number(h.timestamp) || 0) > maxAgeMs) return false;
+      if (manualTrigger) return true;
+      return h.status === 'ACTIVE' || h.status === 'TP1' || (h.status === 'EXPIRED' && h.auditSource !== 'candles');
+    });
+
+    if (eligible.length === 0) {
+      if (changed) {
+        saveSignalHistory();
+        if (state.mode === 'history') renderHistoryView();
+      }
+      if (manualTrigger) showToast('Tidak ada sinyal aktif/24 jam terakhir yang perlu diaudit.', 'info');
+      return;
+    }
+
+    state.isAuditingHistory = true;
+    const btn = document.getElementById('btnAuditHistory');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengaudit...';
+    }
+
+    let auditedCount = 0;
+    let updatedCount = 0;
+    let offlinePairs = 0;
+
+    try {
+      const byPair = {};
+      eligible.forEach(item => {
+        const sym = String(item.pair || '').toUpperCase();
+        if (!byPair[sym]) byPair[sym] = [];
+        byPair[sym].push(item);
+      });
+
+      const pairs = Object.keys(byPair);
+      await Promise.all(pairs.map(async sym => {
+        const group = byPair[sym];
+        const oldestTs = Math.min(...group.map(g => Number(g.timestamp) || now));
+        const ageMs = now - oldestTs;
+        const interval = ageMs < 4 * 60 * 60 * 1000 ? '1m' : '5m';
+        const limit = interval === '1m' ? 260 : 290;
+
+        const candles = await fetchRealKlinesForAudit(sym, interval, limit);
+        if (!candles) {
+          offlinePairs++;
+          return;
+        }
+
+        group.forEach(item => {
+          const res = Q.evaluateSignalAgainstCandles(item, candles, now, SIGNAL_EXPIRY_MS);
+          auditedCount++;
+          const statusChanged = item.status !== res.status;
+          const noteChanged = item.auditNote !== res.auditNote;
+          const fillChanged = Boolean(item.entryFilled) !== Boolean(res.entryFilled);
+          if (statusChanged || noteChanged || fillChanged || item.auditSource !== 'candles') {
+            item.status = res.status;
+            item.entryFilled = Boolean(res.entryFilled);
+            item.auditNote = res.auditNote;
+            item.auditSource = 'candles';
+            changed = true;
+            if (statusChanged) updatedCount++;
+          }
+        });
+      }));
+
+      if (changed) {
+        saveSignalHistory();
+        if (state.mode === 'history') renderHistoryView();
+      }
+
+      if (manualTrigger) {
+        if (auditedCount === 0 && offlinePairs > 0) {
+          showToast('Gagal ambil candle asli (offline/diblokir). Audit dilewati.', 'warn');
+        } else {
+          showToast(`Audit selesai: ${auditedCount} sinyal dicek, ${updatedCount} status diperbarui.`, updatedCount > 0 ? 'success' : 'info');
+        }
+      }
+    } finally {
+      state.isAuditingHistory = false;
+      const doneBtn = document.getElementById('btnAuditHistory');
+      if (doneBtn) {
+        doneBtn.disabled = false;
+        doneBtn.textContent = '🔄 Audit Candle';
+      }
+    }
+  }
+
   function setHistoryStatus(id, status) {
     const item = state.signalHistory.find(h => h.id === id);
     if (!item) return;
     item.status = status;
+    item.manualOverride = true;
+    item.auditNote = 'Diubah manual';
     saveSignalHistory();
     renderHistoryView();
   }
@@ -2375,8 +2645,10 @@ Output HANYA JSON valid (tanpa teks lain):
     if (!wrap) return;
 
     const total = state.signalHistory.length;
-    const wins = state.signalHistory.filter(h => h.status === 'TP1' || h.status === 'TP_FINAL').length;
-    const losses = state.signalHistory.filter(h => h.status === 'SL').length;
+    const actionable = state.signalHistory.filter(h => h.status !== 'SKIP');
+    const skipCount = total - actionable.length;
+    const wins = actionable.filter(h => h.status === 'TP1' || h.status === 'TP_FINAL').length;
+    const losses = actionable.filter(h => h.status === 'SL').length;
     const decided = wins + losses;
     const winrate = decided > 0 ? (wins / decided) * 100 : 0;
 
@@ -2385,7 +2657,8 @@ Output HANYA JSON valid (tanpa teks lain):
       TP1: 'bg-hc-gold/20 text-hc-gold border-hc-gold/60',
       TP_FINAL: 'bg-hc-green/20 text-hc-green border-hc-green/60',
       SL: 'bg-hc-red/20 text-hc-red border-hc-red/60',
-      EXPIRED: 'bg-hc-elevated text-slate-400 border-hc-border'
+      EXPIRED: 'bg-hc-elevated text-slate-400 border-hc-border',
+      SKIP: 'bg-hc-red/10 text-red-300 border-hc-red/40'
     };
 
     const statusLabelMap = {
@@ -2393,14 +2666,16 @@ Output HANYA JSON valid (tanpa teks lain):
       TP1: 'HIT TP1',
       TP_FINAL: 'HIT TPF',
       SL: 'HIT SL',
-      EXPIRED: 'EXPIRED'
+      EXPIRED: 'EXPIRED',
+      SKIP: 'SKIP (<65%)'
     };
 
     wrap.innerHTML = `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div class="bg-hc-card border border-hc-border rounded-xl p-3">
           <span class="text-[10px] text-hc-sub block">Total Sinyal</span>
-          <b class="font-num text-lg font-black text-white">${total}</b>
+          <b class="font-num text-lg font-black text-white">${actionable.length}</b>
+          ${skipCount > 0 ? `<span class="text-[10px] text-slate-400 block">+${skipCount} SKIP diabaikan</span>` : ''}
         </div>
         <div class="bg-hc-card border border-hc-border rounded-xl p-3">
           <span class="text-[10px] text-hc-sub block">Win (TP1/TPF)</span>
@@ -2411,7 +2686,7 @@ Output HANYA JSON valid (tanpa teks lain):
           <b class="font-num text-lg font-black text-hc-red">${losses}</b>
         </div>
         <div class="bg-hc-card border border-hc-border rounded-xl p-3">
-          <span class="text-[10px] text-hc-sub block">Winrate</span>
+          <span class="text-[10px] text-hc-sub block">Winrate (Non-SKIP)</span>
           <b class="font-num text-lg font-black text-hc-gold">${decided > 0 ? winrate.toFixed(1) + '%' : '--'}</b>
         </div>
       </div>
@@ -2422,7 +2697,8 @@ Output HANYA JSON valid (tanpa teks lain):
           <p class="text-xs text-slate-400">Tekan tombol <b class="text-hc-gold">⚡ GASKAN PnL</b> di tab Futures untuk mulai mencatat performa sinyal.</p>
         </div>
       ` : `
-        <div class="flex justify-end">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button id="btnAuditHistory" type="button" onclick="auditSignalHistoryWithCandles(true)" class="px-3 py-1.5 rounded-lg bg-hc-card hover:bg-hc-cyan/20 border border-hc-cyan/50 text-[11px] font-bold text-hc-cyan transition">🔄 Audit Candle</button>
           <button type="button" onclick="clearAllHistory()" class="px-3 py-1.5 rounded-lg bg-hc-card hover:bg-hc-red/20 border border-hc-border text-[11px] font-bold text-slate-300 hover:text-hc-red transition">Hapus Semua Riwayat</button>
         </div>
         <div class="space-y-2.5">
@@ -2450,6 +2726,7 @@ Output HANYA JSON valid (tanpa teks lain):
                   <div><span class="text-hc-sub font-sans">TP1:</span> <b class="text-hc-cyan">${Q.formatPrice(item.tp1)}</b></div>
                   <div><span class="text-hc-sub font-sans">TPF:</span> <b class="text-hc-green">${Q.formatPrice(item.tpFinal)}</b></div>
                 </div>
+                ${item.auditNote ? `<div class="text-[10px] text-slate-300 flex items-center gap-1.5"><span>•</span><span>${Q.escapeHtml(item.auditNote)}${item.auditSource === 'candles' ? ' <b class="text-hc-cyan">(Candle Audit)</b>' : ''}</span></div>` : ''}
                 <div class="flex flex-wrap items-center justify-between gap-1.5">
                   <span class="text-[10px] font-num text-slate-400">R:R 1 : ${Number(item.rrFinal || 0).toFixed(2)}</span>
                   <div class="flex items-center gap-1">
@@ -3327,8 +3604,15 @@ Output HANYA JSON valid:
 {"audits":[{"index":1,"verdict":"string singkat","healthScore":60,"trendStatus":"BULLISH/BEARISH/SIDEWAYS","ringkasan":"1-2 kalimat tegas","analisa4Tf":["poin 1","poin 2"],"rekomendasiSl":"angka + alasan","rekomendasiTp":"angka + alasan","aksiKonkret":["langkah 1","langkah 2","langkah 3"],"hedgeNote":"catatan hedge jika relevan","peringatan":"1 kalimat risiko"}]}`;
 
     return await runGeminiWithSmartFailover(
-      (modelId) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true),
-      { isCancelledFn: () => state.analysisCancelled, contextLabel: 'HarCheck' }
+      (modelId, attemptTimeoutMs) => executeSingleGeminiRequest(modelId, 'v1beta', prompt, true, attemptTimeoutMs),
+      {
+        isCancelledFn: () => state.analysisCancelled,
+        contextLabel: 'HarCheck',
+        onTryModel: (modelId) => {
+          const lbl = document.getElementById('hcActiveModelLabel');
+          if (lbl) lbl.textContent = modelId;
+        }
+      }
     );
   }
 
@@ -3372,7 +3656,7 @@ Output HANYA JSON valid:
         ? `<div id="aiRefiningBanner" class="p-2.5 rounded-xl bg-hc-cyan/15 border border-hc-cyan/60 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-2">
             <span class="flex items-center gap-2 font-bold">
               <span class="w-2 h-2 rounded-full bg-hc-cyan live-dot"></span>
-              <span>Hasil instan ${items.length} posisi • Menyempurnakan dengan Gemini (${Q.escapeHtml(state.geminiModel)})... <span id="hcElapsedSec" class="font-num text-hc-gold">0</span>d</span>
+              <span>Hasil instan ${items.length} posisi • Menyempurnakan dengan Gemini (<span id="hcActiveModelLabel" class="font-num">${Q.escapeHtml(state.geminiModel)}</span>)... <span id="hcElapsedSec" class="font-num text-hc-gold">0</span>d</span>
             </span>
             <button type="button" onclick="cancelActiveGeminiRequest()" class="px-2.5 py-1 rounded-lg bg-hc-elevated border border-hc-border text-[11px] font-bold text-white">Batal AI</button>
           </div>`
@@ -3801,7 +4085,7 @@ Output HANYA JSON valid:
     return normalized;
   }
 
-  async function executeGeminiChatRequest(historyMessages, systemInstruction, modelId, useThinking = true) {
+  async function executeGeminiChatRequest(historyMessages, systemInstruction, modelId, useThinking = true, timeoutMs = GEMINI_ATTEMPT_TIMEOUT_MS) {
     if (state.diskusiCancelled) {
       const err = new Error('Permintaan dibatalkan.');
       err.cancelled = true;
@@ -3816,11 +4100,12 @@ Output HANYA JSON valid:
     const controller = new AbortController();
     state.diskusiAbortController = controller;
     let timedOut = false;
+    const effectiveTimeoutMs = Math.max(4000, Number(timeoutMs) || GEMINI_ATTEMPT_TIMEOUT_MS);
 
     const timeoutId = setTimeout(() => {
       timedOut = true;
       try { controller.abort(); } catch (e) {}
-    }, 25000);
+    }, effectiveTimeoutMs);
 
     const genConfig = {
       maxOutputTokens: 1536
@@ -3858,7 +4143,7 @@ Output HANYA JSON valid:
           useThinking &&
           (errMsg.includes('thinking') || errMsg.includes('Unknown name') || errMsg.includes('temperature') || errMsg.includes('not supported'))
         ) {
-          return await executeGeminiChatRequest(historyMessages, systemInstruction, modelId, false);
+          return await executeGeminiChatRequest(historyMessages, systemInstruction, modelId, false, effectiveTimeoutMs);
         }
         const err = new Error(errMsg);
         err.status = response.status;
@@ -3879,7 +4164,7 @@ Output HANYA JSON valid:
         throw cancelErr;
       }
       if (timedOut) {
-        const tErr = new Error('Timeout 25 detik — coba kirim ulang pertanyaan singkat.');
+        const tErr = new Error(`Timeout ${Math.round(effectiveTimeoutMs / 1000)} detik — coba kirim ulang pertanyaan singkat.`);
         tErr.status = 408;
         throw tErr;
       }
@@ -3889,7 +4174,7 @@ Output HANYA JSON valid:
 
   async function callGeminiDiskusiAPI(historyMessages, systemInstruction) {
     return await runGeminiWithSmartFailover(
-      (modelId) => executeGeminiChatRequest(historyMessages, systemInstruction, modelId, true),
+      (modelId, attemptTimeoutMs) => executeGeminiChatRequest(historyMessages, systemInstruction, modelId, true, attemptTimeoutMs),
       { isCancelledFn: () => state.diskusiCancelled, contextLabel: 'Diskusi' }
     );
   }
@@ -4028,6 +4313,7 @@ Output HANYA JSON valid:
     setHistoryStatus,
     deleteHistoryItem,
     clearAllHistory,
+    auditSignalHistoryWithCandles,
     setHcDir,
     updateHcDraftPreview,
     saveHcManualPosition,

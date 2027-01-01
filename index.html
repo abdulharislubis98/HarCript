@@ -534,7 +534,7 @@
     <section id="viewHistory" class="hidden space-y-4">
       <div class="bg-hc-card border border-hc-border rounded-xl p-3.5 sm:p-4 shadow-md">
         <h2 class="text-sm sm:text-base font-black text-white">🗂️ Riwayat Sinyal &amp; Evaluasi Performa</h2>
-        <p class="text-xs text-slate-300 mt-0.5">Menyimpan hingga 30 sinyal terbaru secara lokal. Status otomatis terupdate saat harga live menyentuh TP1 / TP Final / SL atau expired (90 menit).</p>
+        <p class="text-xs text-slate-300 mt-0.5">Menyimpan hingga 30 sinyal terbaru secara lokal. Audit otomatis memakai histori candle (high/low) saat tab Riwayat dibuka; sinyal SKIP (&lt;65%) tidak mengotori winrate.</p>
       </div>
       <div id="historyContent" class="space-y-3"></div>
     </section>
@@ -659,8 +659,8 @@
   </div>
 
   <!-- Modular App Scripts -->
-  <script src="./js/quant.js?v=3.2"></script>
-  <script src="./js/chart.js?v=3.2"></script>
-  <script src="./js/app.js?v=3.2"></script>
+  <script src="./js/quant.js?v=3.2&r=4"></script>
+  <script src="./js/chart.js?v=3.2&r=4"></script>
+  <script src="./js/app.js?v=3.2&r=4"></script>
 </body>
 </html>

@@ -113,20 +113,20 @@
 
   function getConfidenceTier(confNum) {
     const c = Math.max(0, Math.min(100, Number(confNum) || 0));
-    if (c < 60) {
+    if (c < 65) {
       return {
         tier: 'red',
-        label: 'SKIP (<60%)',
+        label: 'SKIP (<65%)',
         badgeClass: 'bg-hc-red text-white border-hc-red',
         cardBorder: 'border-hc-red/80 bg-hc-red/[0.08]',
         textClass: 'text-hc-red',
         barClass: 'bg-hc-red'
       };
     }
-    if (c <= 75) {
+    if (c < 80) {
       return {
         tier: 'yellow',
-        label: 'TELITI LAGI (60-75%)',
+        label: 'PERTIMBANGKAN (65-79%)',
         badgeClass: 'bg-hc-gold text-black border-hc-gold',
         cardBorder: 'border-hc-gold/80 bg-hc-gold/[0.08]',
         textClass: 'text-hc-gold',
@@ -135,7 +135,7 @@
     }
     return {
       tier: 'green',
-      label: 'GASKAN (>75%)',
+      label: 'GASKAN (≥80%)',
       badgeClass: 'bg-hc-green text-black border-hc-green',
       cardBorder: 'border-hc-green/80 bg-hc-green/[0.08]',
       textClass: 'text-hc-green',
@@ -1307,6 +1307,281 @@
     };
   }
 
+  // =========================================================================
+  // 10. EXECUTION SPLIT (MARKET VS LIMIT) & CANDLE HISTORY AUDITOR
+  // =========================================================================
+  function calcExecutionSplit(params = {}) {
+    const isLong = String(params.direction || 'LONG').toUpperCase() === 'LONG';
+    const conf = Math.round(Number(params.confidence) || 0);
+    const livePrice = Number(params.livePrice);
+    const entry = Number(params.entry);
+    const sl = Number(params.sl) || 0;
+    const tp1 = Number(params.tp1) || 0;
+
+    if (!isFinite(livePrice) || !isFinite(entry) || entry <= 0 || livePrice <= 0) {
+      return {
+        marketPct: 0,
+        limitPct: 100,
+        tone: 'yellow',
+        badge: '0% MARKET / 100% LIMIT',
+        label: '0% Market / 100% Limit',
+        reason: 'Harga live belum tersedia — siapkan Limit Order sesuai angka Entry.',
+        absDiffPct: 0,
+        priceRelation: 'unknown'
+      };
+    }
+
+    const diffPct = ((livePrice - entry) / entry) * 100;
+    const absDiffPct = Math.abs(diffPct);
+
+    if ((isLong && sl > 0 && livePrice <= sl) || (!isLong && sl > 0 && livePrice >= sl)) {
+      return {
+        marketPct: 0,
+        limitPct: 0,
+        tone: 'red',
+        badge: 'INVALID (LEWAT SL)',
+        label: 'Tunda — Harga Sudah Lewat SL',
+        reason: 'Harga live sudah menembus batas Stop Loss. Jangan eksekusi setup ini.',
+        absDiffPct,
+        priceRelation: 'past_sl'
+      };
+    }
+
+    if (conf < 65) {
+      return {
+        marketPct: 0,
+        limitPct: 0,
+        tone: 'red',
+        badge: 'TUNDA ENTRY (SKIP)',
+        label: 'Tunda Entry — Skor < 65% (SKIP)',
+        reason: 'Konfluensi 4-TF masih lemah/choppy. Jangan masuk Market maupun Limit.',
+        absDiffPct,
+        priceRelation: 'skip'
+      };
+    }
+
+    if ((isLong && tp1 > 0 && livePrice >= tp1) || (!isLong && tp1 > 0 && livePrice <= tp1)) {
+      return {
+        marketPct: 0,
+        limitPct: 100,
+        tone: 'red',
+        badge: '0% MARKET / 100% LIMIT',
+        label: '0% Market / 100% Limit (Sudah Lewat TP1)',
+        reason: 'Harga sudah melewati area TP1. Jangan kejar harga — tunggu pullback ke Entry atau cari setup baru.',
+        absDiffPct,
+        priceRelation: 'past_tp1'
+      };
+    }
+
+    const isFavorablePrice = isLong ? (livePrice <= entry) : (livePrice >= entry);
+    if (isFavorablePrice) {
+      if (conf >= 80) {
+        return {
+          marketPct: 70,
+          limitPct: 30,
+          tone: 'green',
+          badge: '70% MARKET / 30% LIMIT',
+          label: '70% Market / 30% Limit',
+          reason: 'Harga sudah di zona Entry (atau lebih baik) & skor ≥80% — aman masuk porsi utama, sisanya limit.',
+          absDiffPct,
+          priceRelation: 'favorable'
+        };
+      }
+      return {
+        marketPct: 50,
+        limitPct: 50,
+        tone: 'yellow',
+        badge: '50% MARKET / 50% LIMIT',
+        label: '50% Market / 50% Limit',
+        reason: 'Harga di zona Entry, tapi skor 65–79% — cicil bertahap dengan risiko dikurangi 50%.',
+        absDiffPct,
+        priceRelation: 'favorable'
+      };
+    }
+
+    // Price moving away from Entry toward TP
+    if (absDiffPct <= 0.20) {
+      if (conf >= 80) {
+        return {
+          marketPct: 70,
+          limitPct: 30,
+          tone: 'green',
+          badge: '70% MARKET / 30% LIMIT',
+          label: '70% Market / 30% Limit',
+          reason: 'Selisih ke Entry masih tipis (≤0.20%) & skor ≥80% — boleh masuk mayoritas Market, sisa Limit.',
+          absDiffPct,
+          priceRelation: 'near'
+        };
+      }
+      return {
+        marketPct: 40,
+        limitPct: 60,
+        tone: 'yellow',
+        badge: '40% MARKET / 60% LIMIT',
+        label: '40% Market / 60% Limit',
+        reason: 'Dekat Entry (≤0.20%), skor 65–79% — cicil kecil Market, mayoritas tunggu Limit agar R:R lebih rapi.',
+        absDiffPct,
+        priceRelation: 'near'
+      };
+    }
+
+    if (absDiffPct <= 0.55) {
+      if (conf >= 80) {
+        return {
+          marketPct: 30,
+          limitPct: 70,
+          tone: 'yellow',
+          badge: '30% MARKET / 70% LIMIT',
+          label: '30% Market / 70% Limit',
+          reason: 'Harga mulai menjauh dari Entry — boleh cicil 30% Market, sisanya wajib pasang Limit pullback.',
+          absDiffPct,
+          priceRelation: 'moderate'
+        };
+      }
+      return {
+        marketPct: 20,
+        limitPct: 80,
+        tone: 'yellow',
+        badge: '20% MARKET / 80% LIMIT',
+        label: '20% Market / 80% Limit',
+        reason: 'Harga menjauh & skor belum ≥80% — utamakan Limit di Entry supaya jarak SL tidak melebar.',
+        absDiffPct,
+        priceRelation: 'moderate'
+      };
+    }
+
+    return {
+      marketPct: 0,
+      limitPct: 100,
+      tone: 'red',
+      badge: '0% MARKET / 100% LIMIT',
+      label: '0% Market / 100% Limit',
+      reason: 'Harga sudah lari jauh (>0.55% dari Entry). Jangan kejar harga (FOMO) agar SL tidak melebar — wajib tunggu Limit.',
+      absDiffPct,
+      priceRelation: 'far'
+    };
+  }
+
+  function evaluateSignalAgainstCandles(item, candles, nowMs = Date.now(), expiryMs = 90 * 60 * 1000) {
+    if (!item || item.status === 'SKIP' || Number(item.confidence) < 65) {
+      return {
+        status: 'SKIP',
+        entryFilled: false,
+        auditNote: 'Sinyal SKIP (<65%) tidak dihitung ke winrate'
+      };
+    }
+
+    const isLong = String(item.direction || '').toUpperCase() === 'LONG';
+    const ts = Number(item.timestamp) || 0;
+    const entry = Number(item.entry);
+    const sl = Number(item.sl);
+    const tp1 = Number(item.tp1);
+    const tpFinal = Number(item.tpFinal);
+    const createdPrice = Number(item.createdPrice) || 0;
+
+    if (!isFinite(entry) || !isFinite(sl) || !isFinite(tp1) || !isFinite(tpFinal)) {
+      return {
+        status: item.status || 'ACTIVE',
+        entryFilled: Boolean(item.entryFilled),
+        auditNote: 'Data level sinyal tidak lengkap'
+      };
+    }
+
+    const relevant = (Array.isArray(candles) ? candles : [])
+      .filter(c => c && isFinite(c.openTime) && isFinite(c.closeTime) && c.closeTime > ts)
+      .sort((a, b) => a.openTime - b.openTime);
+
+    let entryFilled = Boolean(item.entryFilled || item.status === 'TP1');
+    if (!entryFilled && createdPrice > 0 && Math.abs((createdPrice - entry) / entry) * 100 <= 0.20) {
+      entryFilled = true;
+    }
+
+    let fillIdx = entryFilled ? 0 : -1;
+    if (!entryFilled) {
+      for (let i = 0; i < relevant.length; i++) {
+        const c = relevant[i];
+        if (c.openTime > ts + expiryMs) break;
+        const touched = isLong ? c.low <= entry : c.high >= entry;
+        if (touched) {
+          entryFilled = true;
+          fillIdx = i;
+          break;
+        }
+      }
+    }
+
+    let hitTp1 = item.status === 'TP1';
+    if (entryFilled && fillIdx >= 0) {
+      for (let i = fillIdx; i < relevant.length; i++) {
+        const c = relevant[i];
+        if (isLong) {
+          if (c.low <= sl) {
+            return {
+              status: hitTp1 ? 'TP1' : 'SL',
+              entryFilled: true,
+              hitTime: c.closeTime,
+              auditNote: hitTp1 ? 'Sudah TP1 lalu kembali ke SL/BEP' : 'Menyentuh Stop Loss'
+            };
+          }
+          if (c.high >= tpFinal) {
+            return {
+              status: 'TP_FINAL',
+              entryFilled: true,
+              hitTime: c.closeTime,
+              auditNote: 'Menyentuh TP Final'
+            };
+          }
+          if (c.high >= tp1) hitTp1 = true;
+        } else {
+          if (c.high >= sl) {
+            return {
+              status: hitTp1 ? 'TP1' : 'SL',
+              entryFilled: true,
+              hitTime: c.closeTime,
+              auditNote: hitTp1 ? 'Sudah TP1 lalu kembali ke SL/BEP' : 'Menyentuh Stop Loss'
+            };
+          }
+          if (c.low <= tpFinal) {
+            return {
+              status: 'TP_FINAL',
+              entryFilled: true,
+              hitTime: c.closeTime,
+              auditNote: 'Menyentuh TP Final'
+            };
+          }
+          if (c.low <= tp1) hitTp1 = true;
+        }
+      }
+    }
+
+    if (hitTp1) {
+      return {
+        status: 'TP1',
+        entryFilled: true,
+        auditNote: 'Sudah kena TP1 (menuju TP Final)'
+      };
+    }
+    if (entryFilled) {
+      return {
+        status: 'ACTIVE',
+        entryFilled: true,
+        auditNote: 'Entry terjemput — posisi sedang berjalan'
+      };
+    }
+    if (nowMs - ts > expiryMs) {
+      return {
+        status: 'EXPIRED',
+        entryFilled: false,
+        auditNote: 'Harga tidak menjemput Entry dalam 90 menit'
+      };
+    }
+    return {
+      status: 'ACTIVE',
+      entryFilled: false,
+      auditNote: 'Menunggu harga menjemput Limit Entry'
+    };
+  }
+
   return {
     SCALPER_TFS,
     VISIBLE_CANDLES,
@@ -1336,6 +1611,8 @@
     calcPositionSizing,
     calcFloatingPositionMetrics,
     generateLocalPositionAudit,
-    validatePositionAudit
+    validatePositionAudit,
+    calcExecutionSplit,
+    evaluateSignalAgainstCandles
   };
 });
