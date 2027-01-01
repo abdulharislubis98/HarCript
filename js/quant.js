@@ -844,13 +844,16 @@
         : (pSl > pEntry && pEntry > pTp1 && pTp1 > pTpFinal);
       const riskPts = Math.abs(pEntry - pSl);
       const rewFinalPts = Math.abs(pTpFinal - pEntry);
-      const rrOk = riskPts > 0 && (rewFinalPts / riskPts) >= 1.0;
+      const rrOk = riskPts > 0 && (rewFinalPts / riskPts) >= 1.25;
+      const sym = metrics && metrics.sym ? metrics.sym : (raw.pair || base.pair || '');
+      const volProfile = getAssetVolatilityProfile(sym);
+      const minSlDistPct = (volProfile.bufferPct * 0.85) / 100;
 
       levelsValid =
         orderingOk &&
         rrOk &&
         entryDistPct <= 0.04 &&
-        slDistPct >= 0.002 &&
+        slDistPct >= minSlDistPct &&
         slDistPct <= 0.12 &&
         tpFinalDistPct <= 0.25;
     }

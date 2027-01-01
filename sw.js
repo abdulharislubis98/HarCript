@@ -1,13 +1,13 @@
-const CACHE_NAME = 'harcript-v3.2-audit-exec-v2';
+const CACHE_NAME = 'harcript-v3.2-sl-guard-v1';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/quant.js?v=3.2&r=4',
-  './js/chart.js?v=3.2&r=4',
-  './js/app.js?v=3.2&r=4'
+  './js/quant.js?v=3.2&r=5',
+  './js/chart.js?v=3.2&r=5',
+  './js/app.js?v=3.2&r=5'
 ];
 
 self.addEventListener('install', (event) => {
