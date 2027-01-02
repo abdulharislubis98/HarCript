@@ -2245,10 +2245,13 @@ Output HANYA JSON valid (tanpa teks lain):
     const btn = document.getElementById('btnGaskanPnl');
     const card = document.getElementById('aiAnalysisCard');
 
-    // Ensure fresh chart data matching the active symbol
-    if (state.chartsSymbol !== state.futuresSymbol || !Object.keys(state.chartsData).length) {
+    // Ensure fresh chart & ticker data matching the active symbol
+    if (state.chartsSymbol !== state.futuresSymbol || !Object.keys(state.chartsData).length || state.ticker.lastPrice <= 0) {
       showToast(`Memuat data ${state.futuresSymbol} terlebih dahulu...`, 'info');
-      await refreshFuturesData();
+      await Promise.all([
+        state.ticker.lastPrice <= 0 ? fetchTickerData(state.futuresSymbol) : Promise.resolve(),
+        (state.chartsSymbol !== state.futuresSymbol || !Object.keys(state.chartsData).length) ? refreshFuturesData() : Promise.resolve()
+      ]);
     }
     if (!Object.keys(state.chartsData).length) {
       showToast('Data chart belum tersedia, coba refresh.', 'error');

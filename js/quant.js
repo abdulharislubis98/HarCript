@@ -390,8 +390,19 @@
     const sym = String(symbol || 'BTCUSDT').toUpperCase();
     const volProfile = getAssetVolatilityProfile(sym);
     const t = ticker || {};
-    const last = Number(t.lastPrice) || 100;
-    const mark = Number(t.markPrice) || last;
+    let candleFallbackClose = 0;
+    for (const tf of SCALPER_TFS) {
+      const d = chartsData && chartsData[tf];
+      if (d && Array.isArray(d.candles) && d.candles.length > 0) {
+        const cl = Number(d.candles[d.candles.length - 1].close);
+        if (isFinite(cl) && cl > 0) {
+          candleFallbackClose = cl;
+          break;
+        }
+      }
+    }
+    const last = (Number(t.lastPrice) > 0 ? Number(t.lastPrice) : 0) || candleFallbackClose || 100;
+    const mark = (Number(t.markPrice) > 0 ? Number(t.markPrice) : 0) || last;
     const high24 = Number(t.highPrice) || last * 1.015;
     const low24 = Number(t.lowPrice) || last * 0.985;
     const chg24 = Number(t.priceChangePercent) || 0;
